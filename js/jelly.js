@@ -488,7 +488,7 @@
     }
 
     // ----- 단어 문제 (연쇄가 끝날 때, 3초 · 듣기 4초) -----
-    // 유형: 뜻→단어 · 단어→뜻 · 듣고 고르기 · 첫 글자 고르기(스테이지 3부터, 2인·혼자는 처음부터)
+    // 유형: 뜻→단어 · 단어→뜻 · 듣고 고르기(스테이지 3부터, 2인·혼자는 처음부터)
     const playerOf = (b) => (b.key === 'hyung' ? 0 : b.key === 'dong' ? 1 : null);
     const hardOK = mode !== 'cpu' || stage >= TUNE.word.hardFrom;
     function pickWord(b) {
@@ -509,7 +509,7 @@
       if (b.quiz) resolveQuiz(b, -1, true);
       const pk = pickWord(b); const w = pk.w;
       b.asked[w.word] = (b.asked[w.word] || 0) + 1; b.recent.push(w.word); if (b.recent.length > TUNE.word.recent) b.recent.shift();
-      const kinds = ['ko2en', 'en2ko']; if (hardOK) { kinds.push('listen'); if (/^[a-z]/i.test(w.word)) kinds.push('first'); }
+      const kinds = ['ko2en', 'en2ko']; if (hardOK) kinds.push('listen');   // 첫 글자 문제는 뺌(2026-11-29 사용자: 철자 하나보다 단어를 맞히게)
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       let opts; let ans; let qHtml; let optCls = 'en';
       if (kind === 'first') {
