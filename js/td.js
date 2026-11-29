@@ -78,15 +78,15 @@
     if (w >= 7) pool.push('healer');
     if (mi >= 1 && w >= 5) pool.push('knight');
     if (w === 10) {
-      for (let i = 0; i < 6; i++) q.push({ type: pool[i % pool.length], gap: 0.7 });
+      for (let i = 0; i < 9; i++) q.push({ type: pool[i % pool.length], gap: 0.6 });
       q.push({ type: bossKey, gap: 2.5, boss: true });
-      for (let i = 0; i < 8; i++) q.push({ type: pool[(i + 2) % pool.length], gap: i ? 0.7 : 3 });
+      for (let i = 0; i < 12; i++) q.push({ type: pool[(i + 2) % pool.length], gap: i ? 0.6 : 3 });
       return q;
     }
-    const n = 8 + w * 2 + mi * 2; let k = 0;
+    const n = Math.round((8 + w * 2 + mi * 2) * 1.5); let k = 0;   // 2026-11-29: 사용자 요청으로 적 1.5배
     while (q.length < n) {
       const type = pool[(k * 7 + w) % pool.length]; const g = 3 + (k % 3); k++;
-      for (let i = 0; i < g && q.length < n; i++) q.push({ type, gap: type === 'runner' ? 0.45 : type === 'tank' || type === 'knight' ? 1.1 : 0.75 });
+      for (let i = 0; i < g && q.length < n; i++) q.push({ type, gap: (type === 'runner' ? 0.45 : type === 'tank' || type === 'knight' ? 1.1 : 0.75) * 0.85 });
       if (q.length) q[q.length - 1].gapAfter = 1.2;
     }
     return q;
@@ -343,7 +343,7 @@
     // ----- 괴물 -----
     function spawn(type, d, opts) {
       const D = AR.MON[type]; const o = opts || {};
-      const hpMul = D.boss ? DF.hp : (1 + 0.15 * (wave - 1)) * MAPMULT * DF.hp;
+      const hpMul = D.boss ? DF.hp * 1.8 : (1 + 0.15 * (wave - 1)) * MAPMULT * DF.hp;   // 2026-11-29: 보스 체력 1.8배
       const hp = Math.round((o.hp || D.hp) * hpMul);
       const m = { id: ++mid, type, hp, max: hp, d: d || 0, x: -20, y: 0, slowT: 0, slowF: 0, stunT: 0, burnT: 0, burnD: 0, flash: 0, seed: Math.random(), fx: 1, abil: 3, shield: 0, hidden: 0, stompT: 0 };
       const p = AR.posAt(L, m.d); m.x = p.x; m.y = p.y; mons.push(m);
