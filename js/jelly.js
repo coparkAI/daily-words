@@ -329,7 +329,7 @@
     const ANG = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];   // 돌린 상태별 둘째 젤리 방향(그리기용)
     const sqv = (lt) => (lt == null || lt >= TUNE.squash.dur ? 0 : TUNE.squash.amp * Math.exp(-TUNE.squash.k * lt) * Math.cos(TUNE.squash.w * lt));
     function act(b, a) {
-      if (b.state !== 'fall' || !b.cur || paused || over) return false;
+      if (b.state !== 'fall' || !b.cur || paused || over || frozen) return false;
       const k = b.cur;
       if (a === 'L' || a === 'R') { const d = a === 'L' ? -1 : 1; if (canPlace(b, k.x + d, k.y, k.r)) { k.x += d; k.tilt = d * TUNE.move.tilt; b.lockT = 0; SND.move(); return true; } return false; }
       if (a === 'T' || a === 'U') {
@@ -623,6 +623,7 @@
         if (b.ctrl === 'cpu') { b.quiz.cpuAt -= dt; if (b.quiz.cpuAt <= 0) resolveQuiz(b, b.quiz.cpuPick); }
         if (b.quiz && b.quiz.left <= 0) resolveQuiz(b, -1);
       }
+      if (frozen) return;   // 사람이 단어 문제를 푸는 동안은 게임 멈춤(문제 시간만 흐름)
       if (b.hasteT > 0) b.hasteT -= dt; if (b.fogT > 0) b.fogT -= dt;
       b.gaugeShow += (b.gauge - b.gaugeShow) * Math.min(1, dt * 6);
       if (b.dead) return;
@@ -641,8 +642,11 @@
         default: break;
       }
     }
+    let frozen = false; let playT = 0;
     function update(dt) {
-      t += dt; if (!solo) speedUp = 1 + Math.floor(t / 45) * 0.12; else speedUp = 1 + Math.floor(t / 40) * 0.1;
+      t += dt; frozen = boards.some((b) => b.ctrl === 'human' && b.quiz && !b.quiz.done);
+      if (!frozen) playT += dt;
+      if (!solo) speedUp = 1 + Math.floor(playT / 45) * 0.12; else speedUp = 1 + Math.floor(playT / 40) * 0.1;
       boards.forEach((b) => updateBoard(b, dt));
       gparts.update(dt, L.s);
       for (let i = orbs.length - 1; i >= 0; i--) { const o = orbs[i]; o.t += dt / o.dur; const p = orbPos(o); o.trail.push(p); if (o.trail.length > 8) o.trail.shift(); if (o.t >= 1) { orbs.splice(i, 1); o.cb(o.n); } }
