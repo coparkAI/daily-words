@@ -441,7 +441,7 @@
         words.push({ g, cr, orbit, w: o, ok: o === w, base: g.position.clone(), ph: i * 2, r: 1.6 });
       });
       encounter.word = w; wordTry++; zoneStat[zi].tries++;
-      $('#plMean').innerHTML = `<small>🎯 이 뜻의 영어 단어 수정을 쏘세요</small>${esc(A.short(w))}`; $('#plMean').className = 'pl-mean show';
+      $('#plMean').innerHTML = `<small>🎯 이 뜻의 영어 단어 수정을 쏘세요 · ⏸ 외계인이 멈췄어요</small>${esc(A.short(w))}`; $('#plMean').className = 'pl-mean show';
     }
     function clearWords() { words.forEach((wd) => { burst(wd.g.position, 0xffffff, 10); scene.remove(wd.g); }); words = []; }
     function spawnOrb(from) {
@@ -461,9 +461,9 @@
     function startEncounter(st) {
       moving = false; const { p, d } = anchor(); d.y = 0; d.normalize(); const right = new THREE.Vector3(-d.z, 0, d.x);
       const center = p.clone().addScaledVector(d, 16); center.y = p.y;
-      encounter = { st, center, right, wordRounds: st.boss ? 99 : 2, wordsDone: 0, word: null, nextWord: 1.2, spawned: false };
+      encounter = { st, center, right, wordRounds: st.boss ? 99 : 3, wordsDone: 0, word: null, nextWord: 0.8, spawned: false };
       if (st.boss) { startBoss(center, right); return; }
-      const n = 3 + st.zi + (STOPS.indexOf(st) % 3);
+      const n = 5 + st.zi * 2 + (STOPS.indexOf(st) % 3);   // 2026-11-30: 외계인 더 많이
       for (let i = 0; i < n; i++) { const pos = center.clone().addScaledVector(right, (Math.random() - 0.5) * 2 * clamp(halfW(20) * 0.75, 4, 11)).addScaledVector(d, 4 + Math.random() * 12); pos.y += 1 + Math.random() * 5; (Math.random() < 0.45 + st.zi * 0.1 ? spawnDrone : spawnSlime)(pos); }
       banner('👾 외계 생물 출현!', 'warn', 1200);
     }
@@ -582,7 +582,7 @@
           if (dexNew.indexOf(w.w.word) < 0) dexNew.push(w.w.word);
           banner(`⭐ 정답! <span class="en">${esc(w.w.word)}</span> = ${esc(A.short(w.w))}<small>+${g}점 · 탄약 +15</small>`, 'good', 1700);
           if (streak % 3 === 0) { bombs++; later(() => banner('💥 단어 폭탄 +1', 'good', 1000), 900); }
-          clearWords(); $('#plMean').className = 'pl-mean'; encounter.word = null; encounter.wordsDone++; encounter.nextWord = 3.5;
+          clearWords(); $('#plMean').className = 'pl-mean'; encounter.word = null; encounter.wordsDone++; encounter.nextWord = 2.0;
           if (boss) { boss.open = 6; boss.shieldM.visible = false; banner('🔓 보호막이 깨졌어요! 가슴의 수정을 쏴요!', 'good', 2000); }
         } else {
           streak = 0; hp = Math.max(0, hp - 8); ammo = Math.max(0, ammo - 3); zoneStat[zi].hpLost += 8; A.sfx('bad'); flash('rgba(255,60,90,.35)');
@@ -663,9 +663,10 @@
         if (!encounter.word && encounter.wordsDone < encounter.wordRounds && encounter.nextWord <= 0 && !words.length) spawnWords(encounter.center.clone().addScaledVector(anchor().d, 2), encounter.right);
         if (!boss && !encounter.st.boss && enemies.length === 0 && encounter.wordsDone >= encounter.wordRounds) encounterDone();
       }
-      // 적
+      // 적 — 2026-11-30: 단어 수정이 떠 있으면 외계인·보스·빛 구슬이 멈춤(쏠 수는 있음)
+      const calm = words.length > 0;
       enemies.forEach((e) => {
-        e.ph += dt; const bob = Math.sin(e.ph * 2) * 0.6;
+        if (!calm) e.ph += dt; const bob = Math.sin(e.ph * 2) * 0.6;
         e.g.position.set(e.base.x + Math.sin(e.ph * 0.7) * (camera.aspect < 1 ? 1.5 : 3), e.base.y + bob, e.base.z + Math.cos(e.ph * 0.5) * 1.5);
         e.g.lookAt(camera.position);
         if (e.k === 'slime') {
@@ -678,7 +679,7 @@
           e.tip.visible = Math.sin(e.ph * 5) > 0; e.flame.scale.y = 0.8 + Math.random() * 0.4; e.lights.forEach((l, i) => { l.visible = Math.sin(e.ph * 4 + i * Math.PI) > -0.3; });
         }
         if (e.flash > 0) { e.flash -= dt; e.body.material.emissive.set(0xffffff); e.body.material.emissiveIntensity = 0.8; } else { e.body.material.emissive.set(e.emi); e.body.material.emissiveIntensity = 0.18; }
-        e.shotT -= dt * DF.orb; if (e.shotT <= 0) { e.shotT = 3.5 + Math.random() * 3; spawnOrb(e.g.position.clone()); }
+        if (!calm) { e.shotT -= dt * DF.orb; if (e.shotT <= 0) { e.shotT = 3.5 + Math.random() * 3; spawnOrb(e.g.position.clone()); } }
       });
       // 보스
       if (boss) {
@@ -690,14 +691,15 @@
         b.eyes.forEach((ey) => { ey.scale.y = Math.sin(b.t * 0.9) > 0.97 ? 0.1 : 0.75; });
         b.core.rotation.y += dt * 2; b.core.material.color.set(b.flash > 0 ? 0xffffff : b.open > 0 ? 0x7af0ff : 0x3a6a8a); if (b.flash > 0) b.flash -= dt;
         if (b.open > 0) { b.open -= dt; if (b.open <= 0) { b.shieldM.visible = true; banner('🛡 보호막이 다시 생겼어요 — 단어 수정을 맞혀요!', 'warn', 1400); } }
-        b.shotT -= dt * DF.orb; if (b.shotT <= 0) { b.shotT = 2.4 - Math.min(1, (1 - b.hp / b.max)) * 0.8; [-1, 0, 1].forEach((k2) => spawnOrb(b.g.position.clone().add(new THREE.Vector3(k2 * 4, 5, 0)))); }
-        b.sumT -= dt; if (b.sumT <= 0 && enemies.length < 3) { b.sumT = 9; const { d } = anchor(); spawnDrone(encounter.center.clone().addScaledVector(encounter.right, (Math.random() - 0.5) * 2 * clamp(halfW(22) * 0.7, 3, 8)).addScaledVector(d, 6).add(new THREE.Vector3(0, 4, 0))); }
+        if (!calm) b.shotT -= dt * DF.orb; if (b.shotT <= 0) { b.shotT = 2.4 - Math.min(1, (1 - b.hp / b.max)) * 0.8; [-1, 0, 1].forEach((k2) => spawnOrb(b.g.position.clone().add(new THREE.Vector3(k2 * 4, 5, 0)))); }
+        if (!calm) b.sumT -= dt; if (b.sumT <= 0 && enemies.length < 3) { b.sumT = 9; const { d } = anchor(); spawnDrone(encounter.center.clone().addScaledVector(encounter.right, (Math.random() - 0.5) * 2 * clamp(halfW(22) * 0.7, 3, 8)).addScaledVector(d, 6).add(new THREE.Vector3(0, 4, 0))); }
       }
       // 단어 수정
       words.forEach((w) => { w.ph += dt; w.g.position.y = w.base.y + Math.sin(w.ph * 1.6) * 0.5; w.cr.rotation.y += dt * 1.2; w.orbit.rotation.z += dt * 1.5; });
       // 구슬
       camera.getWorldPosition(tmp);
       orbs = orbs.filter((o) => {
+        if (calm) return true;
         o.life -= dt; const to = tmp.clone().sub(o.g.position); const dd = to.length(); o.v.lerp(to.normalize().multiplyScalar(o.v.length()), dt * 0.6); o.g.position.addScaledVector(o.v, dt); o.g.scale.setScalar(1 + Math.sin(t * 12) * 0.1); o.spikes.rotation.z += dt * 4; o.g.lookAt(tmp);
         o.trailT -= dt; if (o.trailT <= 0) { o.trailT = 0.06; const tm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff6ab0, transparent: true, opacity: 0.6, depthWrite: false })); tm.position.copy(o.g.position); scene.add(tm); fxs.push({ m: tm, v: new THREE.Vector3(0, 0.3, 0), life: 0.35, sprite: true }); }
         if (dd < 1.6) { scene.remove(o.g); hurt(DF.dmg); return false; }
@@ -742,6 +744,7 @@
     }
     setZone(pt === 'boss' ? 3 : 0); hud();
     raf = requestAnimationFrame(loop); A.onStop(() => cancelAnimationFrame(raf));
+    if (pt) { window.__pl = { info: () => ({ enemies: enemies.length, words: words.length, orbs: orbs.length, moving, ex: enemies.map((e) => +e.g.position.x.toFixed(2)), ox: orbs.map((o) => +o.g.position.z.toFixed(2)) }) }; A.onStop(() => { window.__pl = null; }); }   // 확인용(?pltest=)
   }
 
   window.TWPlanet = { setup };

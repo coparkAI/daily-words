@@ -927,12 +927,17 @@
           ${wrong.length ? `<ul class="wrong-list">${wrong.map((k) => `<li><span style="color:var(--bad)">✗</span><span class="en">${esc(words[k].word)}</span><span>${esc(words[k].meaning)}</span><button class="icon-btn" data-tts="${esc(words[k].word)}" style="margin-left:auto">🔊</button></li>`).join('')}</ul>` : ''}
           <div class="done-actions">
             ${wrong.length ? '<button class="btn" id="retry">🔁 틀린 단어만 다시</button>' : ''}
-            <button class="btn primary" id="finish">학습 완료 ▶</button>
+            <button class="btn primary" id="finish">🧩 철자 블록으로 마무리 ▶</button>
           </div>
         </article></div>`;
       bindStudyBar(lv, day); bindAudio();
       if ($('#retry')) $('#retry').onclick = () => { questions = makeQuestions(wrong); qi = 0; wrong = []; drawQ(); };
-      $('#finish').onclick = () => { sessionStorage.setItem(`score-${lv.code}-${day}`, firstScore); go(`#/${lv.code}/${day}/done`); };
+      $('#finish').onclick = () => {
+        sessionStorage.setItem(`score-${lv.code}-${day}`, firstScore);
+        // 학습 마지막: 오늘 단어로 철자 블록을 바로 이어서 하고, 끝나면 Day 완료 화면으로 (2026-11-30)
+        if (window.TWGames) { window.TWGames.useDay(lv.code, day); sessionStorage.setItem('blocksAfter', JSON.stringify({ href: `#/${lv.code}/${day}/done`, day })); go('#/game/blocks'); }
+        else go(`#/${lv.code}/${day}/done`);
+      };
       keyHandler = null;
     };
     drawFlip();

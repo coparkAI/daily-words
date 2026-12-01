@@ -336,6 +336,8 @@
       const xs = [70, 180, 290]; const off = (Math.random() - 0.5) * 30;
       opts.forEach((o, i) => stars.push({ x: xs[i] + off, y: -30 - i * 18, w: o, word: o.word, ok: o === w, seed: Math.random() * 6, vy: 42 }));
       $('#skMean').innerHTML = `<small>🎯 이 뜻의 단어 별을 먹어요</small>${esc(A.short(w))}`; $('#skMean').className = 'sk-mean show'; clearTimeout(wordCardT);
+      // 2026-11-30 사용자: 단어가 나오면 발음을 읽어 줌 — 정답만 읽으면 답이 드러나니 세 단어를 왼쪽부터 차례로 (먹은 별은 건너뜀)
+      const set = wordSet; opts.forEach((o, i) => later(() => { if (wordSet === set && stars.some((st) => st.w === o)) A.say(o); }, 300 + i * 1100));
     }
     function takeStar(s) {
       stars = stars.filter((x) => x !== s); const w = wordSet && wordSet.w;

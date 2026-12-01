@@ -197,7 +197,7 @@
   // =========================================================
   // S-12 결과 (공통)
   // =========================================================
-  function showResult(g, { big, sub, score, missed, again, againMissed }) {
+  function showResult(g, { big, sub, score, missed, again, againMissed, next }) {
     stop(); T().setKey(null);   // 게임 타이머·키 입력 정리 (stop 이 game-full 도 해제)
     const isBest = score != null && saveBest(g, score);
     if (isBest || g === 'battle') sfx('combo');
@@ -211,7 +211,8 @@
         ${uniq.length ? `<h3 class="missed-title">놓친 단어 ${uniq.length}개</h3>
           <ul class="wrong-list">${uniq.map((w) => `<li><span style="color:var(--bad)">✗</span><span class="en">${esc(w.word)}</span><span>${esc(w.meaning)}</span><button class="icon-btn" data-tts="${esc(w.word)}" style="margin-left:auto" aria-label="듣기">🔊</button></li>`).join('')}</ul>` : ''}
         <div class="done-actions">
-          <button class="btn primary" id="rAgain">🔁 다시 하기</button>
+          ${next ? `<button class="btn primary" id="rNext">${next.label}</button>` : ''}
+          <button class="btn ${next ? '' : 'primary'}" id="rAgain">🔁 다시 하기</button>
           ${uniq.length && againMissed ? '<button class="btn soft" id="rMissed">놓친 단어로 다시</button>' : ''}
           <button class="btn" onclick="location.hash='#/game'">🎮 게임 메뉴</button>
         </div>
@@ -220,6 +221,7 @@
     app().querySelector('#rAgain').onclick = again;
     const m = app().querySelector('#rMissed');
     if (m) m.onclick = () => againMissed(uniq);
+    const nx = app().querySelector('#rNext'); if (nx) nx.onclick = () => { location.hash = next.href; };
     T().setKey(null);
   }
 
@@ -228,7 +230,9 @@
   // =========================================================
   function playBlocks(list) {
     stop(); setTheme();
-    const words = list || T().shuffle(pool()).slice(0, 10);
+    let after = null;   // 학습 끝에서 이어진 경우 { href, day }
+    if (!list) { try { after = JSON.parse(sessionStorage.getItem('blocksAfter') || 'null'); } catch (e) { after = null; } sessionStorage.removeItem('blocksAfter'); }
+    const words = list || (after ? T().shuffle(pool()) : T().shuffle(pool()).slice(0, 10));
     const DECOYS = { easy: 0, normal: 2, hard: 4 }[S.diff];
     const t0 = Date.now();
     let i = 0; let mistakes = 0; let hints = 0;
@@ -252,7 +256,7 @@
     }
     function draw() {
       app().innerHTML = `
-        ${topBar(`🧩 철자 블록 · ${esc(rangeLabel())}`, `<span>${i + 1} / ${words.length}</span><span id="bTime">⏱ ${timeStr()}</span>`)}
+        ${topBar(after ? `🧩 Day ${after.day} 마무리 · 철자 블록` : `🧩 철자 블록 · ${esc(rangeLabel())}`, `<span>${i + 1} / ${words.length}</span><span id="bTime">⏱ ${timeStr()}</span>`)}
         <div class="progress game-progress"><i style="width:${(i / words.length) * 100}%"></i></div>
         <div class="stage"><article class="card blocks-card">
           <div class="write-head"><span class="meaning">${esc(w.meaning)}</span><span class="pos">${esc(w.pos)}</span>
@@ -321,6 +325,7 @@
         score, missed,
         again: () => playBlocks(),
         againMissed: (ws) => playBlocks(ws),
+        next: after ? { label: `🎉 Day ${after.day} 완료 ▶`, href: after.href } : null,
       });
     }
     T().setKey((e) => {
@@ -350,8 +355,8 @@
 
     app().innerHTML = `
       <div class="rain-wrap" id="rWrap">
-        ${topBar('☔ 떨어지는 단어', `<span id="rLives">❤️❤️❤️</span><span id="rScore">0점</span><span id="rStage">단계 1</span><button class="btn ghost small" id="rPause">⏸</button>`)}
-        <div class="rain-area" id="rArea"><div class="rain-floor"></div><div class="rain-msg" id="rMsg"></div></div>
+        ${topBar('☔ 떨어지는 단어', '<button class="btn ghost small" id="rPause">⏸</button>')}
+        <div class="rain-area" id="rArea"><div class="rain-hud"><span id="rLives">❤️❤️❤️</span><span id="rScore">0점</span><span id="rStage">단계 1</span></div><div class="rain-floor"></div><div class="rain-msg" id="rMsg"></div></div>
         <div class="rain-input">
           <input id="rIn" class="spell-input" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="영어로 쓰세요" aria-label="영단어 입력">
           <button class="btn primary" id="rOk">✓</button>
@@ -386,12 +391,24 @@
       const w = nextWord();
       const el = document.createElement('div');
       el.className = 'rain-card';
-      el.textContent = short(w);
+      el.innerHTML = `<span class="rc-mean">${esc(short(w))}</span><span class="rc-hint en"></span>`;
       area.appendChild(el);
       const maxX = Math.max(0, area.clientWidth - el.offsetWidth - 8);
       const x = 4 + Math.random() * maxX;
       el.style.transform = `translate(${x}px, -60px)`;
-      cards.push({ w, el, x, y: -el.offsetHeight });
+      const c = { w, el, x, y: -el.offsetHeight, hintN: -1, hintEl: el.querySelector('.rc-hint') };
+      setHint(c, 0); cards.push(c);
+    }
+    // 글자 힌트 (요구사항 21장: 중간 이후 첫 글자부터, 최대 2글자). 마지막 글자는 끝까지 안 보여 줌 — 직접 써 보게
+    const letterCount = (word) => word.replace(/[^a-z]/gi, '').length;
+    function hintText(word, n) {
+      let shown = 0;
+      return word.split('').map((ch) => { if (!/[a-z]/i.test(ch)) return ch === ' ' ? '\u00a0\u00a0' : ch; shown++; return shown <= n ? ch : '_'; }).join(' ');
+    }
+    function setHint(c, n) { if (c.hintN === n) return; c.hintN = n; c.hintEl.textContent = hintText(c.w.word, n); c.el.classList.toggle('hinted', n > 0); }
+    function hintFor(c, prog) {   // prog: 0(맨 위) ~ 1(바닥). 중간(50%)부터 첫 글자, 75%부터 둘째 글자 — 최대 2글자, 마지막 글자는 안 보임 (2026-11-30 사용자)
+      const L = letterCount(c.w.word); if (L <= 1 || prog < 0.5) return 0;
+      return Math.min(L - 1, prog < 0.75 ? 1 : 2);
     }
     const hud = () => {
       $('#rLives').textContent = '❤️'.repeat(lives) + '🤍'.repeat(3 - lives);
@@ -429,6 +446,7 @@
         for (const c of [...cards]) {
           c.y += speed() * dt;
           c.el.style.transform = `translate(${c.x}px, ${c.y}px)`;
+          setHint(c, hintFor(c, Math.max(0, (c.y + c.el.offsetHeight) / floor)));
           if (c.y + c.el.offsetHeight >= floor) land(c);
         }
       }
