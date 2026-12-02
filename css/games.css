@@ -84,6 +84,9 @@ body[data-level="high"] .game-title { font-weight: 900; font-size: 17px; }
   font-size: 22px; font-weight: 700; will-change: transform;
 }
 .rain-card.aim { border-color: var(--accent); background: var(--accent-soft); }
+.rain-card.listen { border-color: #7a5aff; background: #f0ebff; cursor: pointer; }
+.rain-card.listen .rc-mean { color: #5a3ad8; }
+.listen-q { color: #5a3ad8; }
 .rain-card .rc-mean { display: block; text-align: center; }
 .rain-card .rc-hint { display: block; margin-top: 2px; text-align: center; font-family: 'Poppins', monospace; font-size: 17px; font-weight: 800; letter-spacing: 1px; color: var(--muted, #8a8aa0); }
 .rain-card.hinted .rc-hint { color: var(--accent); }
@@ -765,6 +768,7 @@ body.game-full #app { padding-bottom: 0; }
 .pl-score { position: absolute; right: 10px; top: 8px; z-index: 2; padding: 4px 12px; border-radius: 10px; background: rgba(20,10,40,.55); color: #fff4b0; font: 900 20px 'Poppins', sans-serif; pointer-events: none; }
 .pl-mean { position: absolute; left: 50%; top: 10px; z-index: 3; display: none; max-width: 60%; padding: 6px 18px 8px; border-radius: 14px; -webkit-transform: translateX(-50%); transform: translateX(-50%); background: rgba(20,10,50,.82); border: 2px solid #7af0ff; color: #fff; text-align: center; font-size: 24px; font-weight: 900; pointer-events: none; box-shadow: 0 0 20px rgba(122,240,255,.45); }
 .pl-mean.show { display: block; }
+.pl-mean.listen { pointer-events: auto; cursor: pointer; border-color: #b49aff; }
 .pl-mean small { display: block; font-size: 12px; font-weight: 800; color: #7af0ff; }
 .pl-boss { position: absolute; left: 50%; top: 84px; z-index: 2; display: none; width: 46%; -webkit-transform: translateX(-50%); transform: translateX(-50%); text-align: center; color: #fff; font-weight: 900; font-size: 13px; pointer-events: none; text-shadow: 0 1px 3px #000; }
 .pl-boss.show { display: block; }
@@ -810,3 +814,22 @@ body.game-full #app { padding-bottom: 0; }
 .pl-dex { font-size: 14px; }
 #plMusic.off { opacity: .4; text-decoration: line-through; }
 @media (max-width: 600px) { .pl-mean { font-size: 18px; max-width: 70%; top: 44px; } .pl-boss { top: 110px; width: 70%; } .pl-ammo b { font-size: 22px; } .pl-ammo button { width: 44px; height: 44px; font-size: 20px; } .pl-banner { font-size: 16px; white-space: normal; width: 80%; } .pl-banner.zone { font-size: 24px; } .pl-stars { grid-template-columns: repeat(2, 1fr); } }
+
+/* ===== 🎤 말하기 도전 (요구사항 24장, 2026-12-01) ===== */
+.speak-box { margin: 12px 0 4px; }
+.speak-go { display: block; width: 100%; padding: 12px; font-size: 18px; font-weight: 800; }
+.speak-go small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; opacity: .8; }
+.speak-card { padding: 12px; border-radius: 16px; border: 2px solid var(--line); background: var(--surface); text-align: center; }
+.speak-card small { display: block; color: var(--muted); font-weight: 700; }
+.speak-card b { display: block; margin: 4px 0 0; font-size: 34px; color: var(--accent-deep); }
+.speak-card > span { display: block; font-size: 17px; }
+.speak-card.ok { border-color: var(--good, #2ecc71); }
+.speak-card.no { border-color: var(--bad); }
+.speak-card.done b { font-size: 24px; }
+.speak-row { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 10px; }
+.speak-row .btn { margin: 3px; }
+.speak-mic { min-width: 140px; min-height: 48px; font-size: 18px; }
+.speak-mic.on { -webkit-animation: spPulse .8s ease-in-out infinite alternate; animation: spPulse .8s ease-in-out infinite alternate; }
+@-webkit-keyframes spPulse { from { -webkit-transform: scale(1); } to { -webkit-transform: scale(1.06); } }
+@keyframes spPulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+.speak-msg { min-height: 1.3em; margin: 8px 0 0; font-weight: 800; }

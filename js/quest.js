@@ -383,18 +383,18 @@
       if (!wq.length) wq = A.T().shuffle(P);
       const w = wq.shift();
       const opts = A.T().shuffle([w, ...A.distractors(w, 2, P)]);
-      const en2ko = chestSeen % 2 === 0; chestSeen++;
+      const listen = chestSeen % 3 === 2; const en2ko = !listen && chestSeen % 2 === 0; chestSeen++;   // 3번째마다 듣기 문제(요구사항 24장)
       quiz = { w, opts, en2ko, left: 8, e };
       timeScale = 0.06;
       const qz = $('#qQuiz');
       qz.innerHTML = `<div class="q-panel quiz">
         <div class="qq-tag">📦 단어 보물상자!</div>
-        <div class="qq-q">${en2ko ? `<span class="en">${esc(w.word)}</span> <button class="icon-btn" id="qSay" aria-label="듣기">🔊</button>` : esc(A.short(w))}</div>
-        <div class="qq-hint">${en2ko ? '뜻을 골라요' : '영어 단어를 골라요'} · 맞히면 파워업!</div>
+        <div class="qq-q">${listen ? '<button class="icon-btn" id="qSay" aria-label="듣기">🔊</button> 잘 들어 봐요' : en2ko ? `<span class="en">${esc(w.word)}</span> <button class="icon-btn" id="qSay" aria-label="듣기">🔊</button>` : esc(A.short(w))}</div>
+        <div class="qq-hint">${listen ? '들은 영단어를 골라요' : en2ko ? '뜻을 골라요' : '영어 단어를 골라요'} · 맞히면 파워업!</div>
         <div class="qq-opts">${opts.map((o, i) => `<button class="qq-opt ${en2ko ? '' : 'en'}" data-i="${i}"><small>${i + 1}</small>${esc(en2ko ? A.short(o) : o.word)}</button>`).join('')}</div>
         <div class="qq-time"><i id="qqTime"></i></div></div>`;
       qz.classList.add('show'); screen.classList.add('slowmo');
-      if (en2ko) { A.say(w); const sb = $('#qSay'); if (sb) sb.onclick = () => A.say(w); }
+      if (en2ko || listen) { A.say(w); const sb = $('#qSay'); if (sb) sb.onclick = () => A.say(w); }
       qz.querySelectorAll('.qq-opt').forEach((b) => b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); answerQuiz(+b.dataset.i); }));
     }
     function answerQuiz(i) {

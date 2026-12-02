@@ -65,7 +65,10 @@
   const onStop = (fn) => cleanups.push(fn);
   const later = (fn, ms) => { const t = setTimeout(fn, ms); onStop(() => clearTimeout(t)); return t; };
   const every = (fn, ms) => { const t = setInterval(fn, ms); onStop(() => clearInterval(t)); return t; };
-  function stop() { cleanups.forEach((f) => f()); cleanups = []; helpPause = null; document.body.classList.remove('game-full'); }
+  function stop() { cleanups.forEach((f) => f()); cleanups = []; helpPause = null; document.body.classList.remove('game-full'); playedLog = []; }
+  // 이번 판에 읽어 준 단어 모으기 → 결과 화면 「🎤 말하기 도전」에 씀 (모든 게임이 say/sayAfter 로 읽으므로 한 곳에서)
+  let playedLog = [];
+  const notePlayed = (w) => { if (w && w.word && !playedLog.some((x) => x.word === w.word)) playedLog.push(w); };
   const fullScreen = () => document.body.classList.add('game-full');
 
   // ---------- 단어 범위 ----------
@@ -127,9 +130,9 @@
     const b = app().querySelector('#gQuit');
     if (b) b.onclick = () => { if (!confirmFirst || confirm('게임을 그만둘까요?')) T().go('#/game'); };
   }
-  const say = (w) => T().tts.say(w.word);
+  const say = (w) => { notePlayed(w); T().tts.say(w.word); };
   const sfx = (k) => { const s = T().sfx; if (s) s[k](); };
-  const sayAfter = (w) => T().sayAfterSfx(w.word);
+  const sayAfter = (w) => { notePlayed(w); T().sayAfterSfx(w.word); };
 
   // =========================================================
   // S-07 게임 메뉴
@@ -197,7 +200,8 @@
   // =========================================================
   // S-12 결과 (공통)
   // =========================================================
-  function showResult(g, { big, sub, score, missed, again, againMissed, next }) {
+  function showResult(g, { big, sub, score, missed, again, againMissed, next, played }) {
+    played = played || playedLog.slice();   // stop() 이 기록을 비우기 전에
     stop(); T().setKey(null);   // 게임 타이머·키 입력 정리 (stop 이 game-full 도 해제)
     const isBest = score != null && saveBest(g, score);
     if (isBest || g === 'battle') sfx('combo');
@@ -210,6 +214,7 @@
         ${isBest ? '<p class="best-badge">⭐ 최고 기록!</p>' : ''}
         ${uniq.length ? `<h3 class="missed-title">놓친 단어 ${uniq.length}개</h3>
           <ul class="wrong-list">${uniq.map((w) => `<li><span style="color:var(--bad)">✗</span><span class="en">${esc(w.word)}</span><span>${esc(w.meaning)}</span><button class="icon-btn" data-tts="${esc(w.word)}" style="margin-left:auto" aria-label="듣기">🔊</button></li>`).join('')}</ul>` : ''}
+        ${speakList(missed, played).length && T().stt && T().stt.ok() ? `<div class="speak-box" id="spBox"><button class="btn soft speak-go" id="spGo">🎤 말하기 도전 <small>이번 판 단어 ${speakList(missed, played).length}개 · 따라 말하면 하나에 +${SPEAK_BONUS}점</small></button></div>` : ''}
         <div class="done-actions">
           ${next ? `<button class="btn primary" id="rNext">${next.label}</button>` : ''}
           <button class="btn ${next ? '' : 'primary'}" id="rAgain">🔁 다시 하기</button>
@@ -222,7 +227,48 @@
     const m = app().querySelector('#rMissed');
     if (m) m.onclick = () => againMissed(uniq);
     const nx = app().querySelector('#rNext'); if (nx) nx.onclick = () => { location.hash = next.href; };
+    const sg = app().querySelector('#spGo'); if (sg) sg.onclick = () => speakChallenge(app().querySelector('#spBox'), speakList(missed, played), g, score);
     T().setKey(null);
+  }
+
+  // ---------- 🎤 말하기 도전 (요구사항 24장): 판 끝에 이번 판 단어를 하나씩 듣고 따라 말하기 ----------
+  const SPEAK_BONUS = 50; const SPEAK_MAX = 10;
+  function speakList(missed, played) {   // 놓친 단어 먼저, 그다음 이번 판에 나온 단어 (최대 10개, 중복 없이)
+    const seen = {}; const out = [];
+    [...(missed || []), ...(played || [])].forEach((w) => { if (w && w.word && !seen[w.word] && out.length < SPEAK_MAX) { seen[w.word] = 1; out.push(w); } });
+    return out;
+  }
+  function speakChallenge(box, list, g, score) {
+    let i = 0; let okN = 0; let tries = 0; let busy = false;
+    S.spoken = S.spoken || {};
+    const draw = (state, heard) => {
+      if (i >= list.length) {
+        const bonus = okN * SPEAK_BONUS;
+        if (score != null && bonus) { const isBest = saveBest(g, score + bonus); if (isBest) sfx('combo'); }
+        box.innerHTML = `<div class="speak-card done"><b>🎤 ${okN} / ${list.length} 말하기 성공!</b><span>보너스 +${bonus}점${score != null ? ` · 합계 ${(score + bonus).toLocaleString()}점` : ''}</span></div>`;
+        save(); return;
+      }
+      const w = list[i];
+      box.innerHTML = `<div class="speak-card ${state || ''}">
+          <small>${i + 1} / ${list.length} · 잘 듣고 따라 말해요</small>
+          <b class="en">${esc(w.word)}</b><span>${esc(short(w))}</span>
+          <div class="speak-row"><button class="btn ghost" id="spSay">🔊 듣기</button><button class="btn primary speak-mic ${state === 'on' ? 'on' : ''}" id="spMic">${state === 'on' ? '👂 듣는 중…' : '🎤 말하기'}</button><button class="btn ghost small" id="spSkip">다음 ▶</button></div>
+          <p class="speak-msg">${state === 'ok' ? `⭐ 잘했어요! +${SPEAK_BONUS}점` : state === 'no' ? `다시 해 볼까요?${heard ? ` (들린 말: <span class="en">${esc(heard)}</span>)` : ''}` : state === 'err' ? '마이크를 쓸 수 없어요. 마이크 권한을 확인해 주세요' : ''}</p>
+        </div>`;
+      box.querySelector('#spSay').onclick = () => say(w);
+      box.querySelector('#spSkip').onclick = () => { i++; tries = 0; draw(); };
+      box.querySelector('#spMic').onclick = () => {
+        if (busy) return; busy = true; draw('on');
+        T().stt.listen(w.word).then((r) => {
+          busy = false;
+          if (r.ok) { okN++; S.spoken[`${S.level}:${w.word}`] = (S.spoken[`${S.level}:${w.word}`] || 0) + 1; sfx('ok'); draw('ok'); later(() => { i++; tries = 0; draw(); }, 1100); }
+          else if (r.error === 'not-allowed' || r.error === 'service-not-allowed' || r.error === 'start') draw('err');
+          else { tries++; sfx('bad'); if (tries >= 3) { i++; tries = 0; draw(); } else draw('no', r.heard); }
+        });
+      };
+      if (!state) later(() => say(w), 200);
+    };
+    draw();
   }
 
   // =========================================================
@@ -237,7 +283,7 @@
     const t0 = Date.now();
     let i = 0; let mistakes = 0; let hints = 0;
     const missed = [];
-    let w; let chars; let pos; let blocks; let wordMistakes; let busy;
+    let w; let chars; let pos; let blocks; let wordMistakes; let busy; let solvedNow = false;   // 3번째마다 듣기 문제(요구사항 24장)
 
     const isLetter = (c) => /[a-z]/i.test(c);
     const timeStr = () => { const s = Math.floor((Date.now() - t0) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -247,7 +293,7 @@
       w = words[i];
       chars = [...w.word];
       pos = chars.findIndex(isLetter);
-      wordMistakes = 0; busy = false;
+      wordMistakes = 0; busy = false; solvedNow = false;
       const need = chars.filter(isLetter).map((c) => c.toLowerCase());
       const decoys = Array.from({ length: DECOYS }, () => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(Math.random() * 26)]);
       blocks = T().shuffle([...need, ...decoys]).map((ch) => ({ ch, used: false }));
@@ -259,7 +305,7 @@
         ${topBar(after ? `🧩 Day ${after.day} 마무리 · 철자 블록` : `🧩 철자 블록 · ${esc(rangeLabel())}`, `<span>${i + 1} / ${words.length}</span><span id="bTime">⏱ ${timeStr()}</span>`)}
         <div class="progress game-progress"><i style="width:${(i / words.length) * 100}%"></i></div>
         <div class="stage"><article class="card blocks-card">
-          <div class="write-head"><span class="meaning">${esc(w.meaning)}</span><span class="pos">${esc(w.pos)}</span>
+          <div class="write-head">${i % 3 === 2 && !solvedNow ? '<span class="meaning listen-q">🔊 잘 듣고 철자를 맞혀요</span>' : `<span class="meaning">${esc(w.meaning)}</span><span class="pos">${esc(w.pos)}</span>`}
             <button class="icon-btn" id="bSay" aria-label="듣기">🔊</button></div>
           <div class="slots en">${chars.map((c, k) => `<span class="slot ${isLetter(c) ? '' : 'fixed'} ${k < pos || !isLetter(c) && k < chars.length ? 'filled' : ''}">${!isLetter(c) || k < pos ? esc(c) : ''}</span>`).join('')}</div>
           <div class="blocks en">${blocks.map((b, k) => `<button class="block ${b.used ? 'used' : ''}" data-k="${k}" ${b.used ? 'disabled' : ''}>${esc(b.ch)}</button>`).join('')}</div>
@@ -312,6 +358,7 @@
     function solved() {
       busy = true;
       app().querySelector('.slots').classList.add('done');
+      const lq = app().querySelector('.listen-q'); if (lq) { lq.className = 'meaning'; lq.textContent = w.meaning; }   // 듣기 문제였으면 뜻을 보여 줌
       sfx('ok'); sayAfter(w);
       later(() => { i++; next(); }, 1200);
     }
@@ -390,9 +437,11 @@
     function spawn() {
       const w = nextWord();
       const el = document.createElement('div');
-      el.className = 'rain-card';
-      el.innerHTML = `<span class="rc-mean">${esc(short(w))}</span><span class="rc-hint en"></span>`;
+      const listenCard = Math.random() < 1 / 3;   // 3장 중 1장쯤 소리만 (요구사항 24장)
+      el.className = `rain-card${listenCard ? ' listen' : ''}`;
+      el.innerHTML = `<span class="rc-mean">${listenCard ? '🔊 들어 봐요' : esc(short(w))}</span><span class="rc-hint en"></span>`;
       area.appendChild(el);
+      if (listenCard) { say(w); el.addEventListener('pointerdown', (e) => { e.preventDefault(); say(w); }); el.addEventListener('mousedown', (e) => e.preventDefault()); }   // 눌러도 입력칸 초점(폰 키보드) 유지
       const maxX = Math.max(0, area.clientWidth - el.offsetWidth - 8);
       const x = 4 + Math.random() * maxX;
       el.style.transform = `translate(${x}px, -60px)`;
@@ -559,7 +608,7 @@
     function spawn(kind) {
       const el = document.createElement('div');
       let w = null;
-      if (kind === 'word') { w = words.shift(); el.className = 'catch-item word en'; el.textContent = w.word; }
+      if (kind === 'word') { w = words.shift(); el.className = 'catch-item word en'; el.textContent = w.word; say(w); }   // 나올 때 읽어 줌(요구사항 24장)
       else { el.className = 'catch-item emoji'; el.textContent = pick(kind === 'fruit' ? FRUITS : JUNK); }
       area.appendChild(el);
       const x = 4 + Math.random() * Math.max(0, area.clientWidth - el.offsetWidth - 8);
@@ -762,7 +811,11 @@
     function nextTarget() {
       if (!queue.length) queue = T().shuffle(P);
       target = queue.shift();
-      $('#dTarget').textContent = short(target);
+      // 3번 중 1번쯤은 뜻 대신 소리만 (요구사항 24장). 목표 칸을 누르면 다시 읽어 줌
+      const lq = Math.random() < 1 / 3; const tg = $('#dTarget');
+      tg.textContent = lq ? '🔊 들어 봐요' : short(target); tg.classList.toggle('listen', lq);
+      if (lq) say(target);
+      if (!tg.dataset.sayBound) { tg.dataset.sayBound = '1'; tg.style.cursor = 'pointer'; tg.addEventListener('pointerdown', () => { if (target) say(target); }); }
     }
     function addItem(kind, l, y, extra) {
       const el = document.createElement('div');
@@ -1584,7 +1637,7 @@
       group.position.z = -50;
       scene.add(group);
       gate = { group, correctLane, done: false };
-      $('#rnEn').textContent = target.word;
+      $('#rnEn').textContent = Math.random() < 1 / 3 ? '🔊 잘 들어 봐요' : target.word;   // 3번 중 1번쯤 소리만(요구사항 24장) — 🔊 버튼으로 다시 듣기
       $('#rnWord').classList.remove('pop'); void $('#rnWord').offsetWidth; $('#rnWord').classList.add('pop');
       say(target);
     }
@@ -2281,7 +2334,10 @@
       drawQ();
     }
     function drawQ() {
-      app().querySelector('#oxWord').textContent = q.w.word;
+      // 나올 때마다 읽어 줌, 3번 중 1번쯤은 단어를 숨기고 소리만 (요구사항 24장). 단어 칸을 누르면 다시
+      const lq = Math.random() < 1 / 3; const ow = app().querySelector('#oxWord');
+      ow.textContent = lq ? '🔊 들어 봐요' : q.w.word; ow.classList.toggle('listen-q', lq); say(q.w);
+      if (!ow.dataset.sayBound) { ow.dataset.sayBound = '1'; ow.style.cursor = 'pointer'; ow.addEventListener('pointerdown', () => { if (q) say(q.w); }); }
       app().querySelector('#oxMean').textContent = q.shown;
       app().querySelector('#oxCard').className = 'ox-card';
     }
@@ -2463,8 +2519,10 @@
         return { st, hole: spots[k], at, until: at + stay, shown: false };
       }) };
       round.end = maxEnd;
-      $('#mMean').textContent = short(w);
-      const tg = $('#mTarget'); tg.classList.remove('pop'); void tg.offsetWidth; tg.classList.add('pop');
+      // 3번 중 1번쯤은 뜻 대신 소리만 (요구사항 24장). 목표 칸을 누르면 다시 읽어 줌
+      const lq = Math.random() < 1 / 3; $('#mMean').textContent = lq ? '🔊 들어 봐요' : short(w); if (lq) say(w);
+      const tg = $('#mTarget'); tg.classList.toggle('listen', lq);
+      if (!tg.dataset.sayBound) { tg.dataset.sayBound = '1'; tg.style.cursor = 'pointer'; tg.addEventListener('pointerdown', () => { if (round) say(round.w); }); } tg.classList.remove('pop'); void tg.offsetWidth; tg.classList.add('pop');
     }
     function endRound(after) {
       if (!round) return;
@@ -2627,14 +2685,14 @@
     function ask() {
       if (n >= qs.length) return finish();
       const w = qs[n];
-      const en2ko = n % 2 === 0;
+      const listen = n % 3 === 2; const en2ko = !listen && n % 2 === 0;   // 3번째마다 듣고 영단어 고르기 (요구사항 24장)
       const opts = [w, ...distractors(w, 3, P)];
-      q = { w, en2ko };
+      q = { w, en2ko }; if (listen || en2ko) later(() => say(w), 150);
       locked = [false, false]; done = false;
       $('#bCount').textContent = `${n + 1} / ${qs.length}`;
       [0, 1].forEach((p) => {
-        $(`#pr${p}`).innerHTML = en2ko ? `<span class="word-big">${esc(w.word)}</span>` : `<span class="meaning">${esc(short(w))}</span>`;
-        $(`#m${p}`).textContent = en2ko ? '뜻을 골라요' : '영단어를 골라요';
+        $(`#pr${p}`).innerHTML = listen ? '<span class="meaning listen-q">🔊 잘 들어 봐요</span>' : en2ko ? `<span class="word-big">${esc(w.word)}</span>` : `<span class="meaning">${esc(short(w))}</span>`;
+        $(`#m${p}`).textContent = listen ? '들은 영단어를 골라요' : en2ko ? '뜻을 골라요' : '영단어를 골라요';
         const half = app().querySelector(`.half.p${p}`); half.classList.remove('locked', 'won', 'lost');
         // 서로 보기 순서를 다르게 섞어 상대 화면을 따라 누르지 못하게
         $(`#ch${p}`).innerHTML = T().shuffle(opts).map((o) => `<button class="choice ${en2ko ? '' : 'en-choice'}" data-ok="${o === w ? 1 : 0}">${esc(en2ko ? short(o) : o.word)}</button>`).join('');

@@ -441,7 +441,11 @@
         words.push({ g, cr, orbit, w: o, ok: o === w, base: g.position.clone(), ph: i * 2, r: 1.6 });
       });
       encounter.word = w; wordTry++; zoneStat[zi].tries++;
-      $('#plMean').innerHTML = `<small>🎯 이 뜻의 영어 단어 수정을 쏘세요 · ⏸ 외계인이 멈췄어요</small>${esc(A.short(w))}`; $('#plMean').className = 'pl-mean show';
+      const listen = Math.random() < 1 / 3;   // 요구사항 24장: 3번 중 1번쯤 소리만
+      $('#plMean').innerHTML = listen ? '<small>🔊 잘 듣고 그 단어 수정을 쏘세요 · ⏸ 외계인이 멈췄어요</small>🔊 다시 듣기' : `<small>🎯 이 뜻의 영어 단어 수정을 쏘세요 · ⏸ 외계인이 멈췄어요</small>${esc(A.short(w))}`;
+      $('#plMean').className = `pl-mean show${listen ? ' listen' : ''}`; $('#plMean').onclick = listen ? () => A.say(w) : null;
+      if (listen) A.say(w);
+      else { const set = encounter; opts.forEach((o, i) => later(() => { if (encounter === set && encounter.word === w && words.some((x) => x.w === o)) A.say(o); }, 300 + i * 1100)); }   // 나온 단어를 차례로 읽어 줌(정답이 드러나지 않게 셋 다)
     }
     function clearWords() { words.forEach((wd) => { burst(wd.g.position, 0xffffff, 10); scene.remove(wd.g); }); words = []; }
     function spawnOrb(from) {

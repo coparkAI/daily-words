@@ -126,6 +126,34 @@
   };
   if ('speechSynthesis' in window) speechSynthesis.getVoices(); // 일부 브라우저는 첫 호출 때 목록을 불러오기 시작한다
 
+  // ---------- 발음 인식: 따라 말하기 (요구사항 24장, 2026-12-01) ----------
+  // 브라우저 음성 인식(SpeechRecognition)이 있는 기기에서만. 없으면(옛 아이패드 Safari 12 등) 말하기 버튼을 숨긴다.
+  const stt = {
+    Rec: window.SpeechRecognition || window.webkitSpeechRecognition || null,
+    ok() { return !!stt.Rec && window.isSecureContext !== false; },
+    norm: (x) => String(x || '').toLowerCase().replace(/[^a-z' -]/g, ' ').replace(/\s+/g, ' ').trim(),
+    lev(a, b) { const m = a.length; const n = b.length; const d = []; for (let i = 0; i <= m; i++) { d.push([i]); } for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; },
+    // 들린 말 후보 중 하나라도 단어와 같거나(문장 속에 들어 있어도), 5글자 이상 단어는 한 글자 차이까지 인정 — 아이 발음 너그럽게
+    match(word, alts) {
+      const t = stt.norm(word); if (!t) return false;
+      return alts.some((a) => { const n = stt.norm(a); if (n === t || (` ${n} `).indexOf(` ${t} `) >= 0) return true; return t.length >= 5 && n.split(' ').some((p) => stt.lev(p, t) <= 1); });
+    },
+    listen(word) {
+      return new Promise((res) => {
+        let done = false; let r;
+        const fin = (v) => { if (done) return; done = true; try { r.abort(); } catch (e) { /* 이미 끝남 */ } res(v); };
+        try {
+          r = new stt.Rec(); r.lang = (ACCENTS[tts.settings.accent] || ACCENTS.us).lang; r.maxAlternatives = 5; r.interimResults = false; r.continuous = false;
+          r.onresult = (e) => { const alts = []; for (let i = 0; i < e.results.length; i++) for (let k = 0; k < e.results[i].length; k++) alts.push(e.results[i][k].transcript); fin({ ok: stt.match(word, alts), heard: alts[0] || '' }); };
+          r.onerror = (e) => fin({ ok: false, heard: '', error: e.error });
+          r.onend = () => fin({ ok: false, heard: '' });
+          if (window.speechSynthesis) speechSynthesis.cancel();
+          r.start(); setTimeout(() => fin({ ok: false, heard: '', error: 'timeout' }), 7000);
+        } catch (e) { fin({ ok: false, heard: '', error: 'start' }); }
+      });
+    },
+  };
+
   // ---------- 효과음 (음원 파일 없이 Web Audio 로 합성) ----------
   // 정답 = 코인, 오답 = 낮게 내려가는 뿅, 완료·콤보 = 짧은 팡파르
   const SFX_KEY = 'twins-sfx';
@@ -1060,7 +1088,7 @@
 
   // ---------- 게임(games.js)에 넘겨주는 공용 도구 ----------
   window.TW = {
-    app, data, esc, shuffle, toast, go, answers, tts, sfx, sayAfterSfx, voiceBtn, store, topicsOf, bindAudio,
+    app, data, esc, shuffle, toast, go, answers, tts, stt, sfx, sayAfterSfx, voiceBtn, store, topicsOf, bindAudio,
     setKey: (fn) => { keyHandler = fn; },
   };
 

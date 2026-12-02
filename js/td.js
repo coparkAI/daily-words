@@ -219,15 +219,16 @@
     // ----- 문제판 -----
     function nextQ() {
       if (!wq.length) wq = A.T().shuffle(P);
-      const w = wq.shift(); const en2ko = qn % 2 === 0; qn++;
+      const w = wq.shift(); const listen = qn % 3 === 2; const en2ko = !listen && qn % 2 === 0; qn++;   // 3번째마다 듣기 문제(요구사항 24장)
       const opts = A.T().shuffle([w, ...A.distractors(w, 2, P)]);
       quiz = { w, opts, en2ko, done: false };
       if (tt && tt.indexOf('bot') >= 0) window.__tdRight = opts.indexOf(w);   // 확인용 자동 플레이
-      $('#tqQ').innerHTML = en2ko ? `<span class="en">${esc(w.word)}</span> <button class="icon-btn" id="tqSay" aria-label="듣기">🔊</button>` : esc(A.short(w));
-      $('#tqHint').textContent = en2ko ? '뜻을 골라요' : '영어 단어를 골라요';
+      $('#tqQ').innerHTML = listen ? '<button class="icon-btn" id="tqSay" aria-label="듣기">🔊</button> 잘 들어 봐요' : en2ko ? `<span class="en">${esc(w.word)}</span> <button class="icon-btn" id="tqSay" aria-label="듣기">🔊</button>` : esc(A.short(w));
+      $('#tqHint').textContent = listen ? '들은 영단어를 골라요' : en2ko ? '뜻을 골라요' : '영어 단어를 골라요';
       $('#tqOpts').innerHTML = opts.map((o, i) => `<button class="tq-opt ${en2ko ? '' : 'en'}" data-i="${i}"><small>${i + 1}</small>${esc(en2ko ? A.short(o) : o.word)}</button>`).join('');
       $('#tqOpts').querySelectorAll('.tq-opt').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); answer(+b.dataset.i); }));
       const sb = $('#tqSay'); if (sb) sb.onclick = () => A.say(w);
+      if (listen || en2ko) A.say(w);
       $('#tqReward').textContent = `맞히면 +${reward()}💰`;
       $('#tqCombo').textContent = combo >= 2 ? `🔥 ${combo}연속` : '';
     }
