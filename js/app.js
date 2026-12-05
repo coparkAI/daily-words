@@ -569,6 +569,7 @@
         <button class="close-x" onclick="location.hash='#/'" aria-label="홈으로">◀</button>
         <h2>${lv.emoji} ${lv.name} <span class="badge">${lv.totalWords.toLocaleString()}단어 · ${lv.totalDays}일</span></h2>
         ${voiceBtn()}
+        <button class="btn primary small" onclick="location.hash='#/${lv.code}/week'">📅 주간 복습</button>
         <button class="btn soft small" onclick="location.hash='#/${lv.code}/print'">🖨 진도표 출력</button>
       </div>
       ${last && isReady(lv, last) ? `<div class="resume-bar"><span>▶ 이어서 하기: <b>Day ${last}</b> · ${esc(topicsOf(lv.days[last]).join(' · '))}</span><button class="btn primary small" onclick="location.hash='#/${lv.code}/${last}/read'">시작</button></div>` : ''}
@@ -1086,6 +1087,149 @@
     draw();
   }
 
+  // =========================================================
+  // S-08 📅 주간 복습 (요구사항 27장, 2026-12-05): 시작·끝 Day 를 골라 그 기간 단어를 요약·철자 블록·출력
+  // =========================================================
+  const WEEK_KEY = 'twins-week';
+  const clampDay = (lv, v) => Math.min(lv.totalDays, Math.max(1, Math.round(+v) || 1));
+  function weekRange(lv) {
+    let r = null;
+    try { r = (JSON.parse(localStorage.getItem(WEEK_KEY)) || {})[lv.code]; } catch (e) { r = null; }
+    if (r && r.from && r.to) { const a = clampDay(lv, r.from); const b = clampDay(lv, r.to); return { from: Math.min(a, b), to: Math.max(a, b) }; }
+    const last = clampDay(lv, store.get()[lv.code] || 1);   // 처음: 마지막으로 본 Day 까지 7일
+    const from = Math.max(1, last - 6); return { from, to: clampDay(lv, from + 6) };
+  }
+  function saveWeek(lv, r) { try { const all = JSON.parse(localStorage.getItem(WEEK_KEY)) || {}; all[lv.code] = r; localStorage.setItem(WEEK_KEY, JSON.stringify(all)); } catch (e) { /* 저장 불가 환경 */ } }
+  function weekDays(lv, r) { const ds = []; for (let d = r.from; d <= r.to; d++) if (isReady(lv, d)) ds.push(d); return ds; }
+  const weekLabel = (r) => (r.from === r.to ? `Day ${r.from}` : `Day ${r.from}–${r.to}`);
+
+  function renderWeek(lv) {
+    const r = weekRange(lv);
+    let count = 20;
+    app.innerHTML = `
+      <div class="topbar">
+        <button class="close-x" onclick="location.hash='#/${lv.code}'" aria-label="뒤로">◀</button>
+        <h2>📅 주간 복습 <span class="badge">${lv.emoji} ${esc(lv.name)}</span></h2>
+      </div>
+      <section class="card wk-pick">
+        <div class="wk-range">
+          <label class="wk-in"><span>시작</span><b>Day</b><input type="number" id="wkFrom" min="1" max="${lv.totalDays}" inputmode="numeric"></label>
+          <span class="wk-tilde">~</span>
+          <label class="wk-in"><span>끝</span><b>Day</b><input type="number" id="wkTo" min="1" max="${lv.totalDays}" inputmode="numeric"></label>
+        </div>
+        <div class="wk-quick"><span>기간</span>${[3, 5, 7, 10, 14].map((n) => `<button class="chip" data-len="${n}">${n}일</button>`).join('')}</div>
+        <p class="wk-sum" id="wkSum"></p>
+        <div class="wk-topics" id="wkTopics"></div>
+      </section>
+      <section class="card wk-act">
+        <div class="wk-act-row">
+          <span class="wk-act-lab">🧩 철자 쓰기</span>
+          <span class="seg" id="wkCount">${[10, 20, 0].map((n) => `<button class="btn small" data-n="${n}">${n ? `${n}개` : '전부'}</button>`).join('')}</span>
+        </div>
+        <div class="wk-act-btns">
+          <button class="btn primary" id="wkBlocks">🧩 철자 블록 시작</button>
+          <button class="btn soft" id="wkPrint">🖨 단어장 출력 (뜻 쓰기)</button>
+        </div>
+      </section>
+      <div id="wkList"></div>`;
+    const fromIn = $('#wkFrom'); const toIn = $('#wkTo');
+    let words = [];
+    const draw = () => {
+      fromIn.value = r.from; toIn.value = r.to; saveWeek(lv, r);
+      const days = weekDays(lv, r);
+      words = [].concat(...days.map((d) => lv.days[d]));
+      const nDays = r.to - r.from + 1;
+      $('#wkSum').innerHTML = days.length
+        ? `<b>${weekLabel(r)}</b> · ${nDays}일 · 단어 <b>${words.length}</b>개${days.length < nDays ? ` <small>(준비 중인 ${nDays - days.length}일은 빼요)</small>` : ''}`
+        : '이 기간에는 아직 준비된 단어가 없어요';
+      $('#wkTopics').innerHTML = topicsOf(words).map((t) => `<span class="wk-topic">${esc(t)}</span>`).join('');
+      $$('[data-len]').forEach((b) => b.classList.toggle('on', +b.dataset.len === nDays));
+      const eff = count && count < words.length ? count : 0;   // 단어가 적으면 '전부'와 같음
+      $$('#wkCount [data-n]').forEach((b) => { const n = +b.dataset.n; b.classList.toggle('primary', n === eff); b.disabled = n > 0 && n >= words.length; });
+      $('#wkBlocks').disabled = !words.length; $('#wkPrint').disabled = !words.length;
+      $('#wkList').innerHTML = days.map((d) => `
+        <section class="card wk-day">
+          <h3><span class="wk-dn">Day ${d}</span> <small>${esc(topicsOf(lv.days[d]).join(' · '))}</small><button class="btn ghost small wk-go" data-day="${d}">다시 보기 ▶</button></h3>
+          <ul class="wk-words">${lv.days[d].map((w) => `
+            <li><span class="en">${esc(w.word)}</span><span class="m">${esc(w.meaning)}</span><button class="icon-btn" data-tts="${esc(w.word)}" aria-label="${esc(w.word)} 듣기">🔊</button></li>`).join('')}
+          </ul>
+        </section>`).join('');
+      bindAudio($('#wkList'));
+      $$('.wk-go').forEach((b) => (b.onclick = () => go(`#/${lv.code}/${b.dataset.day}/read`)));
+    };
+    fromIn.onchange = () => { r.from = clampDay(lv, fromIn.value); if (r.from > r.to) r.to = r.from; draw(); };
+    toIn.onchange = () => { r.to = clampDay(lv, toIn.value); if (r.to < r.from) r.from = r.to; draw(); };
+    $$('[data-len]').forEach((b) => (b.onclick = () => { r.to = clampDay(lv, r.from + +b.dataset.len - 1); if (r.to - r.from + 1 < +b.dataset.len) r.from = Math.max(1, r.to - +b.dataset.len + 1); draw(); }));
+    $$('#wkCount [data-n]').forEach((b) => (b.onclick = () => { count = +b.dataset.n; draw(); }));
+    $('#wkBlocks').onclick = () => {
+      if (!words.length || !window.TWGames) return;
+      window.TWGames.useRange(lv.code, r.from, r.to);
+      sessionStorage.setItem('blocksAfter', JSON.stringify({ href: `#/${lv.code}/week`, label: weekLabel(r), count: count && count < words.length ? count : 0 }));
+      go('#/game/blocks');
+    };
+    $('#wkPrint').onclick = () => go(`#/${lv.code}/week/print`);
+    keyHandler = null;
+    draw();
+  }
+
+  // P-03 주간 단어장(뜻 쓰기) (요구사항 27장)
+  function renderWeekPrint(lv) {
+    const r = weekRange(lv); const days = weekDays(lv, r);
+    const words = [].concat(...days.map((d) => lv.days[d]));
+    if (!words.length) { toast('이 기간에는 아직 준비된 단어가 없어요'); return go(`#/${lv.code}/week`); }
+    // 2026-12-05 사용자: 여백이 너무 많음 → 단어장은 한 줄에 3개(Day 칸 없음)
+    const L_COLS = 3; const L_ROWS = 34;
+    let name = ''; let list = words;
+    const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+    // 한 쪽 안에서 위→아래, 다음 칸으로 (세로 순서)
+    const grid = (pg, cols, base, cell, empty) => {
+      const rows = Math.ceil(pg.length / cols); const out = [];
+      for (let y = 0; y < rows; y++) {
+        let tr = '';
+        for (let x = 0; x < cols; x++) { const k = x * rows + y; tr += k < pg.length ? cell(pg[k], base + k + 1, x) : empty(x); }
+        out.push(`<tr>${tr}</tr>`);
+      }
+      return out.join('');
+    };
+    const sep = (x) => (x ? ' sep' : '');
+    const draw = () => {
+      const head = (title, extra) => `<div class="sheet-head"><h3>${lv.emoji} ${esc(lv.name)} ${weekLabel(r)} · ${title}</h3><div class="fields">이름: <b>${esc(name) || '________'}</b> &nbsp; ${extra || '날짜: ____ / ____'}</div></div>`;
+      const pages = [];
+      chunk(list, L_COLS * L_ROWS).forEach((pg, pi) => pages.push(`
+        <section class="sheet">
+          ${head('단어장 · 뜻 쓰기')}
+          <table class="wk-grid wk-list"><thead><tr>${'<th class="n">#</th><th>단어</th><th>뜻 쓰기</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
+          <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="w">${esc(w.word)}</td><td class="m"></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
+        </section>`));
+      // 2026-12-05 사용자: 시험지(영어 단어 쓰기)는 없앰 — 단어장(뜻 쓰기) + 뜻 정답 쪽 (같은 번호·같은 순서)
+      chunk(list, L_COLS * L_ROWS).forEach((pg, pi) => pages.push(`
+        <section class="sheet">
+          ${head('정답 · 뜻', '채점: ______ / ' + list.length)}
+          <table class="wk-grid wk-list wk-ans"><thead><tr>${'<th class="n">#</th><th>단어</th><th>뜻</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
+          <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="w">${esc(w.word)}</td><td class="m">${esc(w.meaning)}</td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
+        </section>`));
+      $('#sheets').innerHTML = pages.map((p, i) => p.replace('</section>', `<div class="foot">쌍둥이의 하루 영단어 · 주간 복습 · ${i + 1} / ${pages.length}쪽</div></section>`)).join('');
+    };
+    app.innerHTML = `
+      <div class="topbar no-print">
+        <button class="close-x" onclick="location.hash='#/${lv.code}/week'" aria-label="뒤로">◀</button>
+        <h2>🖨 ${weekLabel(r)} 단어장</h2>
+      </div>
+      <div class="print-ui no-print">
+        <label>이름 <input type="text" id="name" placeholder="비워 두면 손으로"></label>
+        <span style="color:var(--muted);font-size:15px">단어 ${words.length}개</span>
+        <button class="btn small" id="wkShuffle">🔀 순서 섞기</button>
+        <button class="btn small" id="wkOrder">↺ 원래 순서</button>
+        <button class="btn primary small" style="margin-left:auto" onclick="window.print()">인쇄하기</button>
+      </div>
+      <div id="sheets"></div>`;
+    $('#name').oninput = (e) => { name = e.target.value; draw(); };
+    $('#wkShuffle').onclick = () => { list = shuffle(words); draw(); };
+    $('#wkOrder').onclick = () => { list = words; draw(); };
+    keyHandler = null;
+    draw();
+  }
+
   // ---------- 게임(games.js)에 넘겨주는 공용 도구 ----------
   window.TW = {
     app, data, esc, shuffle, toast, go, answers, tts, stt, sfx, sayAfterSfx, voiceBtn, store, topicsOf, bindAudio,
@@ -1108,6 +1252,7 @@
     if (!lv) return renderHome();
     if (!a) return renderDays(lv);
     if (a === 'print') return renderProgressPrint(lv);
+    if (a === 'week') return b === 'print' ? renderWeekPrint(lv) : renderWeek(lv);   // 요구사항 27장
     const day = +a;
     if (!isReady(lv, day)) { toast('아직 준비 중인 일차예요'); return go(`#/${code}`); }
     const views = { read: renderRead, write: renderWrite, test: renderTest, done: renderDone, print: renderDayPrint };

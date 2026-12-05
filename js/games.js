@@ -10,6 +10,7 @@
      #/game/sky      G-11 단어 스타파이터 (js/sky.js)
      #/game/jelly    G-12 젤리 단어팡 (js/jelly.js)
      #/game/planet   G-13 단어 행성 탐사 (js/planet.js)
+     #/game/rhythm   G-15 리듬 단어 런 (js/rhythm.js — games-src/rhythm 에서 빌드, 들어올 때만 불러옴)
    app.js 가 window.TW 로 공용 도구(단어 데이터, 소리, 도우미)를 넘겨준다.
 */
 (() => {
@@ -28,6 +29,7 @@
     sky: { icon: '🚀', name: '단어 스타파이터', desc: '총알을 피하며 맞는 단어 별 먹기', unit: '점' },
     jelly: { icon: '🍬', name: '젤리 단어팡', desc: '같은 색 4개 팡! 연쇄 + 단어로 공격', unit: '점' },
     planet: { icon: '🪐', name: '단어 행성 탐사', desc: '3D 외계 행성에서 뜻에 맞는 단어 수정 쏘기', unit: '점' },
+    rhythm: { icon: '🎵', name: '리듬 단어 런', desc: '음악에 맞춰 달리다 멈추면 단어 고르기', unit: '점' },
     tiles: { icon: '🔤', name: '단어 타일 판', desc: '글자 타일로 판 위에 영어 단어 만들기', unit: '점' },
     ox: { icon: '⭕', name: '스피드 O/X', desc: '단어와 뜻이 맞는지 빠르게', unit: '개' },
     battle: { icon: '⚔️', name: '쌍둥이 대결', desc: '마주 앉아 먼저 맞히기', unit: '' },
@@ -45,6 +47,7 @@
     sky: ['조종사(형·동생)와 전투기 4종 중 하나를 골라 출격해요. 전투기는 저절로 앞으로 총을 쏴요.', '화면 어디든 손가락으로 끌면 끈 만큼 전투기가 움직여요(손가락에 가리지 않게). 🎯 정밀 버튼을 누르는 동안 천천히 움직이고 빨간 점(맞는 곳)이 보여요. PC: 방향키·WASD, Shift 정밀.', '위에 🎯 뜻이 나오면, 총알 사이로 내려오는 단어 별 중 맞는 영어 단어를 먹어요! 맞으면 파워 업(최대 5), 3개마다 💥 폭탄 +1. 틀리면 파워 −1.', '💥 폭탄(Space·X): 화면의 적 총알을 싹 지워요. 총알을 아슬아슬하게 스치면 콤보 점수!', '아이템: 🛡 방패(한 번 막음) · 🧲 자석 · ✖2 점수 2배 · ❤️ 생명. 맞으면 ❤️ −1, 다 잃으면 끝 — 그 구역부터 다시 할 수 있어요.', '구역 6개(별빛 성운 → 소행성 띠 → 얼음 행성 → 용암 행성 → 블랙홀 → 은하 중심), 구역 끝마다 보스. 한 번도 안 맞고 구역을 지나면 +5,000!'],
     tiles: ['글자 타일 7개로 9×9 판에 영어 단어를 만들어요. 아래 내 글자를 누르고 → 판의 칸을 눌러 놓아요. 놓은 글자를 다시 누르면 돌아와요.', '가로나 세로 한 줄로, 빈칸 없이 놓아요. 첫 단어는 가운데 ★ 칸을 지나고, 다음부터는 이미 놓인 글자에 이어 붙여요. 새로 생긴 단어(가로·세로)가 모두 사이트 단어 사전에 있어야 해요.', '⭐ 칸은 단어 점수 2배, 💗 칸은 글자 점수 2배. 7개를 한 번에 다 쓰면 +15점!', '💡 힌트는 만들 수 있는 단어 하나를 알려 줘요(−5점). 🔄 바꾸기는 고른 글자를 주머니 글자로 바꿔요(차례가 끝나요). 둘 다 통과하면 판이 끝나요.', '단어를 만들면 뜻을 보여 주고 읽어 줘요. 판이 끝나면 만든 단어를 복습하고 🎤 말하기 도전도 할 수 있어요.'],
     planet: ['탐사선이 외계 행성을 저절로 나아가요. 화면을 톡(마우스 클릭) 하면 그곳으로 에너지를 쏴요.', '위에 뜻이 나오면 그 뜻의 영어 단어가 적힌 수정을 쏘세요. 정답이면 점수와 탄약 +15, 틀리면 에너지 −8·탄약 −3.', '슬라임·드론이 쏘는 분홍 빛 구슬은 쏘아 터뜨릴 수 있어요. 맞으면 파란 방패가 먼저 줄고, 그다음 체력이 줄어요.', '탄창은 30발 — 다 쓰면 저절로 재장전(🔄 · R). 단어를 3번 연속 맞히면 💥 단어 폭탄(Space)이 생겨 화면의 적·구슬을 모두 터뜨려요.', '마지막 첨탑의 수정 골렘은 보호막이 있어요. 단어 수정을 맞히면 보호막이 깨지고, 그때 가슴의 수정을 쏘세요!'],
+    rhythm: ['음악에 맞춰 저절로 달려요. 화면을 톡(PC: 스페이스·↑) 하면 점프해요.', '뜻(또는 🔊 소리)이 나오면 게임이 잠깐 멈춰요. 5초 안에 카드의 두 단어 중 알맞은 것을 톡! (PC: ↑ 위 단어 · ↓ 아래 단어) 맞히면 1초 뒤 다시 달려요.', '정답 +10점, 3번 연속 ×2 · 6번 연속 ×3. 박자에 딱 맞춘 점프(Perfect)는 +1점, 끝까지 달리면 +50점.', '가시·벽에 부딪히면 조금 전 자리(문제 바로 뒤나 구간 처음)에서 다시 달려요. 이미 푼 문제는 다시 안 나와요.', '⏸ 버튼·P 키로 멈춤, 🎵 로 음악 끄고 켜기. 마지막에는 이번 판 단어를 박자에 맞춰 다시 읽어 줘요.'],
     jelly: ['위에서 젤리가 두 개씩 떨어져요. ◀ ▶ 로 옮기고 ↻ 로 돌리고 ▼ 로 빨리 내려요. (PC: 방향키, ↑·X 돌리기)', '같은 색 젤리 4개 이상이 위아래·옆으로 붙으면 팡! 터진 뒤 떨어진 젤리가 또 터지면 연쇄 — 연쇄가 클수록 상대에게 방해 젤리를 많이 보내요.', '터뜨리면 판 위에 단어 문제가 3초 동안 나와요. 맞히면 공격 2배(혼자 모드는 점수 2배)! (PC: 1·2·3 키)', '단어 문제는 3가지: 뜻→단어, 단어→뜻, 🔊 듣고 단어 고르기(스테이지 3부터). 틀린 단어는 몇 문제 뒤에 다시 나와요. 맞힌 단어는 📖 단어 도감에 별로 모여요(1·3·5번 → ★·★★·★★★).', '단어를 연속으로 맞히면 NEXT 옆 칸이 차요. 3번 연속 → 🌈 무지개 젤리(닿은 색 중 가장 큰 덩어리 색이 돼요), 5번 연속 → 💣 폭탄 젤리(터질 때 둘레 방해 젤리까지 싹!).', '연쇄와 단어 정답으로 얼굴 둘레 게이지가 차요. 가득 차면 ⚡ 버튼으로 필살기! (PC: C, 2인 왼쪽은 E) 형·동생은 「젤리 비」— 내 쪽 방해 젤리 예고를 지우고 상대에게 6개를 보내요.', '판 위의 회색 아이콘은 곧 떨어질 방해 젤리예요. 내가 먼저 연쇄를 하면 줄일 수 있어요. 방해 젤리는 옆에서 젤리가 터지면 같이 사라져요.', '가운데 위(셋째 칸 ✕)까지 쌓이면 져요.', '쌍둥이 대결: 태블릿을 가로로 눕히고 왼쪽 형, 오른쪽 동생. PC는 왼쪽 WASD·Q, 오른쪽 방향키.'],
     ox: ['영단어와 뜻이 짝으로 나와요.', '맞는 짝이면 ⭕, 틀린 짝이면 ❌ 를 눌러요.', 'PC는 ← 또는 O 키 = ⭕, → 또는 X 키 = ❌', '틀리면 정답을 보여 주고 2초 쉬어요. 시간이 끝날 때까지 최대한 많이 맞혀요.'],
     battle: ['태블릿을 책상에 눕혀 놓고 마주 앉아요. 위쪽 화면은 맞은편 사람 쪽으로 뒤집혀 있어요.', '같은 문제를 먼저 맞히면 1점!', '틀리면 그 문제는 기회가 끝나요. 둘 다 틀리면 정답을 보여 줘요.', '10문제를 풀고 점수가 많은 사람이 이겨요.'],
@@ -280,7 +283,7 @@
     stop(); setTheme();
     let after = null;   // 학습 끝에서 이어진 경우 { href, day }
     if (!list) { try { after = JSON.parse(sessionStorage.getItem('blocksAfter') || 'null'); } catch (e) { after = null; } sessionStorage.removeItem('blocksAfter'); }
-    const words = list || (after ? T().shuffle(pool()) : T().shuffle(pool()).slice(0, 10));
+    const words = list || (after ? T().shuffle(pool()).slice(0, after.count || undefined) : T().shuffle(pool()).slice(0, 10));   // 주간 복습은 고른 개수(0 = 전부)
     const DECOYS = { easy: 0, normal: 2, hard: 4 }[S.diff];
     const t0 = Date.now();
     let i = 0; let mistakes = 0; let hints = 0;
@@ -304,7 +307,7 @@
     }
     function draw() {
       app().innerHTML = `
-        ${topBar(after ? `🧩 Day ${after.day} 마무리 · 철자 블록` : `🧩 철자 블록 · ${esc(rangeLabel())}`, `<span>${i + 1} / ${words.length}</span><span id="bTime">⏱ ${timeStr()}</span>`)}
+        ${topBar(after ? (after.label ? `🧩 ${after.label} 복습 · 철자 블록` : `🧩 Day ${after.day} 마무리 · 철자 블록`) : `🧩 철자 블록 · ${esc(rangeLabel())}`, `<span>${i + 1} / ${words.length}</span><span id="bTime">⏱ ${timeStr()}</span>`)}
         <div class="progress game-progress"><i style="width:${(i / words.length) * 100}%"></i></div>
         <div class="stage"><article class="card blocks-card">
           <div class="write-head">${i % 3 === 2 && !solvedNow ? '<span class="meaning listen-q">🔊 잘 듣고 철자를 맞혀요</span>' : `<span class="meaning">${esc(w.meaning)}</span><span class="pos">${esc(w.pos)}</span>`}
@@ -374,7 +377,7 @@
         score, missed,
         again: () => playBlocks(),
         againMissed: (ws) => playBlocks(ws),
-        next: after ? { label: `🎉 Day ${after.day} 완료 ▶`, href: after.href } : null,
+        next: after ? { label: after.label ? '📅 주간 복습으로 ▶' : `🎉 Day ${after.day} 완료 ▶`, href: after.href } : null,
       });
     }
     T().setKey((e) => {
@@ -2791,6 +2794,36 @@
     });
   }
 
+  // ---------- G-15 리듬 단어 런: three.js r128 → js/rhythm.js 를 들어올 때만 불러옴 ----------
+  let rhythmLoading = null;
+  function loadRhythm() {
+    if (window.TWRhythm) return Promise.resolve();
+    if (rhythmLoading) return rhythmLoading;
+    rhythmLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'js/rhythm.js?v=4'; s.async = true;
+      s.onload = () => (window.TWRhythm ? resolve() : reject(new Error('no TWRhythm')));
+      s.onerror = () => { rhythmLoading = null; reject(new Error('load failed')); };
+      document.head.appendChild(s);
+    });
+    return rhythmLoading;
+  }
+  function rhythmSetup() {
+    stop(); setTheme();
+    app().innerHTML = `${topBar('🎵 리듬 단어 런')}<article class="card run-setup"><p class="run-note" id="ryLoad">음악과 3D 준비 중…</p></article>`;
+    bindQuit(false);
+    const note = app().querySelector('#ryLoad');
+    if (!hasWebGL()) { note.textContent = '이 기기·브라우저에서는 3D 게임을 할 수 없어요. 다른 게임을 즐겨 주세요!'; return; }
+    const here = location.hash;
+    loadThree().then(loadRhythm).then(() => {
+      if (location.hash !== here) return;   // 그사이 다른 화면으로 갔으면 그대로
+      window.TWRhythm.setup({
+        T, S, save, stop, onStop, pool, distractors, short, topBar, bindQuit, fullScreen, setTheme, showResult, sfx, say, sayAfter,
+        esc, level, rangeLabel, DIFFS, app, hasWebGL, setHelpPause: (fn) => { helpPause = fn; },
+      });
+    }).catch(() => { note.textContent = '게임을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 들어와 주세요.'; });
+  }
+
   // ---------- 공개 ----------
   window.TWGames = {
     stop,
@@ -2799,9 +2832,10 @@
       T().setKey(null);
       if (!T().data[S.level]) S.level = 'e';
       if (sub && pool().length < 4) { T().toast('단어 범위를 먼저 골라 주세요'); return T().go('#/game'); }
-      ({ blocks: playBlocks, rain: playRain, catch: playCatch, drive: playDrive, run: runSetup, ox: playOX, battle: battleSetup, mole: moleSetup, quest: questSetup, td: tdSetup, sky: skySetup, jelly: jellySetup, planet: planetSetup, tiles: tilesSetup }[sub] || renderMenu)();
+      ({ blocks: playBlocks, rain: playRain, catch: playCatch, drive: playDrive, run: runSetup, ox: playOX, battle: battleSetup, mole: moleSetup, quest: questSetup, td: tdSetup, sky: skySetup, jelly: jellySetup, planet: planetSetup, tiles: tilesSetup, rhythm: rhythmSetup }[sub] || renderMenu)();
     },
     // 학습 완료 화면에서 "오늘 단어로 게임"
     useDay(code, day) { S.level = code; S.mode = 'range'; S.from = day; S.to = day; save(); },
+    useRange(code, from, to) { S.level = code; S.mode = 'range'; S.from = from; S.to = to; save(); },   // 주간 복습(요구사항 27장)
   };
 })();

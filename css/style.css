@@ -517,3 +517,65 @@ dialog:not([open]) { display: none; }
 .no-flexgap .write-actions > *, .no-flexgap .spell-boxes > *, .no-flexgap .hint-row > *, .no-flexgap .judge > *, .no-flexgap .choice > *,
 .no-flexgap .wrong-list li > *, .no-flexgap .today-words div > *, .no-flexgap .done-actions > *, .no-flexgap .print-ui label > *,
 .no-flexgap .trace-row > *, .no-flexgap .accent-pick > *, .no-flexgap .sfx-toggle > * { margin: 4px 5px; }
+
+/* ===== 📅 주간 복습 (요구사항 27장, 2026-12-05) ===== */
+.wk-pick, .wk-act, .wk-day { max-width: none; margin-bottom: 14px; padding: 20px 22px; }
+.wk-range { display: -webkit-flex; display: flex; -webkit-align-items: flex-end; align-items: flex-end; gap: 10px; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.wk-in { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; gap: 6px; font-size: 16px; color: var(--muted); }
+.wk-in b { color: var(--ink); font-family: var(--font-en); }
+.wk-in input { width: 84px; min-height: 48px; padding: 0 10px; font-size: 22px; font-weight: 700; text-align: center; border: 2px solid var(--line); border-radius: var(--radius-sm); background: var(--field); }
+.wk-in input:focus { outline: none; border-color: var(--accent); }
+.wk-tilde { font-size: 24px; color: var(--muted); padding-bottom: 8px; }
+.wk-quick { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; gap: 6px; margin-top: 14px; -webkit-flex-wrap: wrap; flex-wrap: wrap; font-size: 15px; color: var(--muted); }
+.wk-quick > span { margin-right: 4px; }
+.wk-quick .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.wk-sum { margin: 14px 0 6px; font-size: 18px; }
+.wk-sum b { color: var(--accent-deep); }
+.wk-sum small { color: var(--muted); font-size: 14px; }
+.wk-topics { display: -webkit-flex; display: flex; gap: 6px; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.wk-topic { font-size: 13px; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-deep); }
+.wk-act-row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; gap: 10px; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-bottom: 12px; }
+.wk-act-lab { font-weight: 700; }
+.wk-act-btns { display: -webkit-flex; display: flex; gap: 10px; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.wk-act-btns .btn { -webkit-flex: 1 1 200px; flex: 1 1 200px; }
+.wk-day h3 { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 18px; }
+.wk-day h3 small { color: var(--muted); font-weight: 400; font-size: 14px; -webkit-flex: 1; flex: 1; }
+.wk-dn { font-family: var(--font-display); font-weight: 400; color: var(--accent-deep); }
+.wk-go { margin-left: auto; min-height: 36px; }
+.wk-words { list-style: none; margin: 0; padding: 0; }
+.wk-words li { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.wk-words .en { font-size: 19px; font-weight: 600; min-width: 34%; word-break: break-word; }
+.wk-words .m { -webkit-flex: 1; flex: 1; font-size: 15px; color: var(--muted); }
+.wk-words .icon-btn { -webkit-flex: none; flex: none; }
+.wk-sheet td.w { font-family: var(--font-en); font-weight: 600; font-size: 12.5pt; }
+.wk-sheet td.m { font-size: 10.5pt; }
+.wk-test td { height: 9.2mm; }
+.wk-blank { border-bottom: 1px solid #333; }
+.wk-key { -webkit-columns: 4; columns: 4; font-family: var(--font-en); font-size: 11pt; line-height: 1.7; padding-left: 26px; }
+@media (max-width: 600px) {
+  .wk-pick, .wk-act, .wk-day { padding: 16px 14px; }
+  .wk-in input { width: 72px; }
+  .wk-words li { -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .wk-words .en { min-width: 0; }
+  .wk-key { -webkit-columns: 3; columns: 3; }
+}
+/* 주간 출력: 단어장 3열 · 시험지 2열, 여백 줄임 (2026-12-05) */
+.sheet table.wk-grid { table-layout: fixed; font-size: 9.5pt; }
+.wk-grid th { padding: 2px 4px; font-size: 9pt; }
+.wk-grid td { padding: 1px 4px; text-align: left; vertical-align: middle; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+.wk-grid td.n, .wk-grid th.n { width: 5.5%; text-align: center; color: #555; font-size: 8.5pt; }
+.wk-grid .sep { border-left: 2.5px solid #333; }
+.wk-list td { height: 6.6mm; }
+.wk-list td.w { width: 11.5%; font-family: var(--font-en); font-weight: 600; font-size: 10.5pt; }
+.wk-list th:nth-child(3n+2) { width: 11.5%; }
+.wk-list td.m { font-size: 8.5pt; }
+.wk-test td { height: 9.6mm; }
+.wk-test td.m { font-size: 9.5pt; }
+.wk-test td.wk-blank, .wk-test th:nth-child(3n) { width: 24%; }
+.wk-test td.wk-blank { border-bottom: 1px solid #333; }
+.sheet .wk-key { -webkit-columns: 5; columns: 5; font-size: 10pt; line-height: 1.5; margin: 6px 0 0; }
+.wk-list td.n, .wk-list th.n { width: 4.5%; }
+.wk-list td.w, .wk-list th:nth-child(3n+2) { width: 13.5%; }
+
+/* 2026-12-05 주간 출력: 뜻 정답 쪽 */
+.wk-ans td.m { font-size: 8pt; line-height: 1.15; color: #222; }
