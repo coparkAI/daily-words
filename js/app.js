@@ -176,10 +176,14 @@
       if (sfx.ctx.state !== 'running' && sfx.ctx.resume) { try { sfx.ctx.resume(); } catch (e) { /* 무시 */ } }
       return sfx.ctx;
     },
-    // 예전 iOS(16 이하)용: 화면을 누른 순간 소리 없는 오디오를 한 번 틀면 무음 스위치와 상관없이 소리가 난다
+    // 예전 iOS(16 이하)용: 화면을 누른 순간 소리 없는 오디오를 틀면 무음 스위치와 상관없이 소리가 난다
+    // 2026-12-05 아이패드 미니: 한 번만 틀면 끝나는 순간 다시 무음이 돼서 → 소리 없는 오디오를 계속 반복해 둔다
+    //   (화면이 꺼지거나 다른 앱으로 가면 멈추고, 돌아와서 화면을 누르면 다시 튼다)
     unlockIOS() {
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      if (!ios || sfx.unlocked) return;
+      if (!ios) return;
+      if (sfx.keep) { if (sfx.keep.paused && !document.hidden) { const p = sfx.keep.play(); if (p && p.catch) p.catch(() => {}); } return; }
+      if (sfx.unlocked) return;
       sfx.unlocked = true;
       try {
         const n = 800; const bytes = new Uint8Array(44 + n);
@@ -189,8 +193,9 @@
         for (let i = 0; i < n; i++) bytes[44 + i] = 128;
         let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
         const a = document.createElement('audio'); a.setAttribute('playsinline', ''); a.setAttribute('x-webkit-airplay', 'deny'); a.preload = 'auto';
-        a.src = `data:audio/wav;base64,${btoa(bin)}`;
-        const p = a.play(); if (p && p.catch) p.catch(() => { sfx.unlocked = false; });
+        a.src = `data:audio/wav;base64,${btoa(bin)}`; a.loop = true;
+        const p = a.play();
+        if (p && p.then) p.then(() => { sfx.keep = a; }, () => { sfx.unlocked = false; }); else sfx.keep = a;
       } catch (e) { sfx.unlocked = false; }
     },
     tone(f, t, d, type = 'sine', v = 0.25, slide) {
@@ -216,9 +221,10 @@
   };
   // 첫 터치 때 깨우고, 그 뒤에도 오디오가 멈춰 있으면 화면을 누를 때마다 다시 깨운다 (아이폰 잠금 해제 후 등)
   // (효과음을 꺼도 게임 배경음은 쓰므로, 아이폰 잠금 풀기·다시 깨우기는 항상 한다)
-  const wakeOnTouch = () => { if (!sfx.unlocked) sfx.unlockIOS(); if (sfx.ctx ? sfx.ctx.state !== 'running' : sfx.on) sfx.wake(); };
+  const wakeOnTouch = () => { if (!sfx.unlocked || (sfx.keep && sfx.keep.paused)) sfx.unlockIOS(); if (sfx.ctx ? sfx.ctx.state !== 'running' : sfx.on) sfx.wake(); };
   document.addEventListener('pointerdown', wakeOnTouch, { capture: true });
   document.addEventListener('touchend', wakeOnTouch, { capture: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && sfx.keep) sfx.keep.pause(); });
   // 효과음 직후 발음을 이어서 들려줄 때, 코인 소리가 끝날 즈음 시작한다
   const sayAfterSfx = (word) => setTimeout(() => tts.say(word), sfx.on ? 380 : 0);
 
