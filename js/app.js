@@ -117,7 +117,9 @@
         return;
       }
       tts.retried = false;
-      speechSynthesis.cancel();
+      // 2026-12-05 아이패드: 말하는 중이 아닐 때 cancel() 바로 뒤 speak() 를 하면 iOS 가 새 소리를 버리기도 해서, 말하는 중일 때만 끊는다
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+      if (speechSynthesis.paused) speechSynthesis.resume();   // iOS 는 다른 소리·잠금 뒤 멈춘 채로 남기도 한다
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice; u.lang = voice.lang; u.rate = slow ? 0.6 : 0.9;
       if (btn) { btn.classList.add('playing'); u.onend = u.onerror = () => btn.classList.remove('playing'); }
@@ -125,6 +127,13 @@
     },
   };
   if ('speechSynthesis' in window) speechSynthesis.getVoices(); // 일부 브라우저는 첫 호출 때 목록을 불러오기 시작한다
+  // 2026-12-05 아이패드 미니 "리듬런 듣기 문제가 소리가 안나": iOS 는 화면을 누른 그 순간에 한 번 말해 봐야
+  // 그 뒤로 (게임 화면에서 저절로 나오는) 발음을 들려준다 → 첫 터치 때 소리 없는 빈 말을 한 번 해 둔다
+  tts.unlock = () => {
+    if (tts.unlocked || !('speechSynthesis' in window)) return;
+    tts.unlocked = true;
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.rate = 2; speechSynthesis.speak(u); } catch (e) { tts.unlocked = false; }
+  };
 
   // ---------- 발음 인식: 따라 말하기 (요구사항 24장, 2026-12-01) ----------
   // 브라우저 음성 인식(SpeechRecognition)이 있는 기기에서만. 없으면(옛 아이패드 Safari 12 등) 말하기 버튼을 숨긴다.
@@ -221,9 +230,10 @@
   };
   // 첫 터치 때 깨우고, 그 뒤에도 오디오가 멈춰 있으면 화면을 누를 때마다 다시 깨운다 (아이폰 잠금 해제 후 등)
   // (효과음을 꺼도 게임 배경음은 쓰므로, 아이폰 잠금 풀기·다시 깨우기는 항상 한다)
-  const wakeOnTouch = () => { if (!sfx.unlocked || (sfx.keep && sfx.keep.paused)) sfx.unlockIOS(); if (sfx.ctx ? sfx.ctx.state !== 'running' : sfx.on) sfx.wake(); };
+  const wakeOnTouch = (e) => { if (e.type !== 'pointerdown') tts.unlock(); if (!sfx.unlocked || (sfx.keep && sfx.keep.paused)) sfx.unlockIOS(); if (sfx.ctx ? sfx.ctx.state !== 'running' : sfx.on) sfx.wake(); };
   document.addEventListener('pointerdown', wakeOnTouch, { capture: true });
   document.addEventListener('touchend', wakeOnTouch, { capture: true });
+  document.addEventListener('click', wakeOnTouch, { capture: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden && sfx.keep) sfx.keep.pause(); });
   // 효과음 직후 발음을 이어서 들려줄 때, 코인 소리가 끝날 즈음 시작한다
   const sayAfterSfx = (word) => setTimeout(() => tts.say(word), sfx.on ? 380 : 0);
