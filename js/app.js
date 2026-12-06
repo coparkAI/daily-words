@@ -113,17 +113,51 @@
       if (!voice) {
         // 음성 목록이 아직 안 불러와졌으면 잠시 뒤 한 번 더 시도
         if (!tts.retried) { tts.retried = true; return setTimeout(() => tts.say(text, slow, btn), 400); }
-        if (!tts.warned) { tts.warned = true; toast(`이 기기에 ${ACCENTS[tts.settings.accent].label} 영어 음성이 없어요. 🔊 발음 설정을 확인해 주세요`); }
-        return;
       }
+      // 2026-12-06 아이패드 미니 "또 단어소리가 안난다": 음성 목록이 늦게 오면 예전엔 한 번 다시 해 보고
+      // 그 뒤로는 소리 없이 끝났다 → 목록이 없어도 언어만 정해서 말한다 (iOS 는 기본 음성으로 읽는다)
       tts.retried = false;
+      if (!voice && !tts.warned) { tts.warned = true; toast(`이 기기에 ${ACCENTS[tts.settings.accent].label} 영어 음성이 없어요. 🔊 발음 설정을 확인해 주세요`); }
       // 2026-12-05 아이패드: 말하는 중이 아닐 때 cancel() 바로 뒤 speak() 를 하면 iOS 가 새 소리를 버리기도 해서, 말하는 중일 때만 끊는다
       if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       if (speechSynthesis.paused) speechSynthesis.resume();   // iOS 는 다른 소리·잠금 뒤 멈춘 채로 남기도 한다
+      tts.speak(text, slow, btn, tts.plain ? null : voice);
+    },
+    // 한 번 말하기. 고른 음성으로 2.5초 안에 시작하지 않거나 오류가 나면, 음성을 정하지 않고 (언어만) 한 번 더
+    speak(text, slow, btn, voice) {
       const u = new SpeechSynthesisUtterance(text);
-      u.voice = voice; u.lang = voice.lang; u.rate = slow ? 0.6 : 0.9;
-      if (btn) { btn.classList.add('playing'); u.onend = u.onerror = () => btn.classList.remove('playing'); }
+      if (voice) { try { u.voice = voice; } catch (e) { voice = null; } }
+      u.lang = voice ? voice.lang : ACCENTS[tts.settings.accent].lang;
+      u.rate = slow ? 0.6 : 0.9;
+      let started = false;
+      const again = (why) => {
+        if (started || !voice || tts.cur !== u) return;
+        tts.log(`다시: ${why} → 기본 음성`);
+        if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();   // 시작 못 하고 걸려 있는 말은 치운다
+        tts.plain = true;   // 이 기기에선 이번 접속 동안 기본 음성으로
+        tts.speak(text, slow, btn, null);
+      };
+      u.onstart = () => { started = true; tts.log(`시작: ${text} (${voice ? voice.name : '기본'})`); };
+      u.onend = () => { if (btn) btn.classList.remove('playing'); };
+      u.onerror = (e) => {
+        if (btn) btn.classList.remove('playing');
+        tts.log(`오류: ${e && e.error}`);
+        if (!(e && (e.error === 'interrupted' || e.error === 'canceled'))) again(e && e.error);
+      };
+      if (btn) btn.classList.add('playing');
+      tts.cur = u;   // iOS 는 참조가 없는 말을 중간에 버리기도 한다
+      tts.log(`말하기: ${text} · 음성 ${speechSynthesis.getVoices().length}개 · ${voice ? voice.name : '기본'}`);
       speechSynthesis.speak(u);
+      if (voice) setTimeout(() => again('2.5초 동안 시작 안 함'), 2500);
+    },
+    // 숨은 확인 화면: 주소에 ?ttsdebug=1 → 화면 아래에 말하기 기록
+    log(msg) {
+      if (!/[?&]ttsdebug=1/.test(location.search)) return;
+      let box = document.getElementById('ttsDebug');
+      if (!box) { box = document.createElement('pre'); box.id = 'ttsDebug'; box.style.cssText = 'position:fixed;left:4px;right:4px;bottom:4px;z-index:99999;max-height:30vh;overflow:auto;margin:0;padding:6px;background:rgba(0,0,0,.8);color:#7fffb0;font:12px/1.4 monospace;white-space:pre-wrap;pointer-events:none'; document.body.appendChild(box); }
+      const d = new Date();
+      box.textContent = (`${d.toTimeString().slice(0, 8)} ${msg} [speaking ${speechSynthesis.speaking ? 1 : 0} paused ${speechSynthesis.paused ? 1 : 0} keep ${sfx.keep ? (sfx.keep.paused ? '멈춤' : '재생') : '없음'}]
+` + box.textContent).slice(0, 3000);
     },
   };
   if ('speechSynthesis' in window) speechSynthesis.getVoices(); // 일부 브라우저는 첫 호출 때 목록을 불러오기 시작한다
@@ -132,8 +166,13 @@
   tts.unlock = () => {
     if (tts.unlocked || !('speechSynthesis' in window)) return;
     tts.unlocked = true;
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.rate = 2; speechSynthesis.speak(u); } catch (e) { tts.unlocked = false; }
+    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.rate = 2; speechSynthesis.speak(u); tts.log('잠금 풀기'); } catch (e) { tts.unlocked = false; }
   };
+  // 2026-12-06: 화면이 꺼지거나 다른 앱에 다녀오면 iOS 가 말하기를 다시 잠근다 → 돌아와서 첫 터치 때 다시 풀기
+  document.addEventListener('visibilitychange', () => {
+    if (!('speechSynthesis' in window)) return;
+    if (document.hidden) { try { speechSynthesis.cancel(); } catch (e) { /* 무시 */ } tts.unlocked = false; }
+  });
 
   // ---------- 발음 인식: 따라 말하기 (요구사항 24장, 2026-12-01) ----------
   // 브라우저 음성 인식(SpeechRecognition)이 있는 기기에서만. 없으면(옛 아이패드 Safari 12 등) 말하기 버튼을 숨긴다.
