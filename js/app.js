@@ -83,9 +83,18 @@
   };
   // macOS·iOS 의 장난스러운 효과음 음성은 제외
   const NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Junior|Organ|Pipe|Ralph|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Kathy|Grandma|Grandpa|Eddy|Flo|Reed|Rocko|Sandy|Shelley/i;
+  // 2026-12-06 "남자애들이라 여자 아이목소리에 불만이 많다": 남자 음성을 먼저. 미국식 남자 음성이 없으면
+  // (iOS 12 아이패드 미니는 Samantha 뿐) 영국식 남자 음성(Daniel)으로 읽는다
+  const MALE = /^(Alex|Aaron|Evan|Nathan|Tom|Daniel|Arthur|Oliver|Lee|Rishi|Gordon|Google UK English Male|Microsoft (Guy|Christopher|Eric|Andrew|Brian|Davis|Roger|Steffan|Tony|Jason|Ryan|Thomas|George|Elliot|Alfie|Ethan|Noah|Oliver|Mark|David|James|William))(?![a-z])/i;
+  const isMale = (v) => MALE.test(v.name);
   const VOICE_KEY = 'twins-voice';
   const tts = {
-    settings: (() => { try { return { accent: 'us', name: '', ...JSON.parse(localStorage.getItem(VOICE_KEY)) }; } catch (e) { return { accent: 'us', name: '' }; } })(),
+    settings: (() => {
+      let s; try { s = { accent: 'us', name: '', ...JSON.parse(localStorage.getItem(VOICE_KEY)) }; } catch (e) { s = { accent: 'us', name: '' }; }
+      if (s.v !== 2) { s.v = 2; s.male = true; s.name = ''; }   // 한 번: 전에 고른 음성을 비우고 남자 음성부터
+      if (s.male === undefined) s.male = true;
+      return s;
+    })(),
     save() { try { localStorage.setItem(VOICE_KEY, JSON.stringify(tts.settings)); } catch (e) { /* 저장 불가 환경 */ } },
     // 선택한 억양에 맞는 영어 음성 목록 (좋은 음성 먼저)
     list(accent = tts.settings.accent) {
@@ -96,6 +105,7 @@
         if (i >= 0) s += 100 - i;
         if (/Natural|Neural|Online|Premium|Enhanced/i.test(v.name)) s += 50;
         if (v.localService === false) s += 5;
+        if (tts.settings.male && isMale(v)) s += 200;
         return s;
       };
       return speechSynthesis.getVoices()
@@ -104,7 +114,12 @@
     },
     current() {
       const vs = tts.list();
-      return vs.find((v) => v.name === tts.settings.name) || vs[0] || null;
+      const named = vs.find((v) => v.name === tts.settings.name);
+      if (named || !tts.settings.male) return named || vs[0] || null;
+      if (vs[0] && isMale(vs[0])) return vs[0];
+      // 이 억양에 남자 음성이 없으면 다른 억양의 남자 음성
+      const other = Object.keys(ACCENTS).find((k) => k !== tts.settings.accent);
+      return tts.list(other).find(isMale) || vs[0] || null;
     },
     warned: false,
     say(text, slow = false, btn) {
@@ -121,10 +136,11 @@
       // 2026-12-05 아이패드: 말하는 중이 아닐 때 cancel() 바로 뒤 speak() 를 하면 iOS 가 새 소리를 버리기도 해서, 말하는 중일 때만 끊는다
       if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       if (speechSynthesis.paused) speechSynthesis.resume();   // iOS 는 다른 소리·잠금 뒤 멈춘 채로 남기도 한다
-      tts.speak(text, slow, btn, tts.plain ? null : voice);
+      tts.speak(text, slow, btn, voice, 0);
     },
-    // 한 번 말하기. 고른 음성으로 2.5초 안에 시작하지 않거나 오류가 나면, 음성을 정하지 않고 (언어만) 한 번 더
-    speak(text, slow, btn, voice) {
+    // 한 번 말하기. 고른 음성으로 2.5초 안에 시작하지 않거나 오류가 나면 같은 음성으로 한 번 더,
+    // 그래도 안 되면 그 단어만 음성을 정하지 않고 (언어만). 다음 단어는 다시 고른 음성으로
+    speak(text, slow, btn, voice, tries = 0) {
       const u = new SpeechSynthesisUtterance(text);
       if (voice) { try { u.voice = voice; } catch (e) { voice = null; } }
       u.lang = voice ? voice.lang : ACCENTS[tts.settings.accent].lang;
@@ -132,10 +148,9 @@
       let started = false;
       const again = (why) => {
         if (started || !voice || tts.cur !== u) return;
-        tts.log(`다시: ${why} → 기본 음성`);
+        tts.log(`다시: ${why} → ${tries ? '이 단어만 기본 음성' : '같은 음성으로 한 번 더'}`);
         if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();   // 시작 못 하고 걸려 있는 말은 치운다
-        tts.plain = true;   // 이 기기에선 이번 접속 동안 기본 음성으로
-        tts.speak(text, slow, btn, null);
+        tts.speak(text, slow, btn, tries ? null : voice, tries + 1);
       };
       u.onstart = () => { started = true; tts.log(`시작: ${text} (${voice ? voice.name : '기본'})`); };
       u.onend = () => { if (btn) btn.classList.remove('playing'); };
@@ -298,6 +313,8 @@
             안드로이드(갤럭시탭): 설정 → 일반 → 텍스트 음성 변환 → 기본 엔진을 <b>Google 음성 인식 및 합성</b>으로 바꾸고, 엔진 설정 → 음성 데이터 설치 → 영어(미국/영국)를 내려받아 주세요.<br>
             아이패드: 설정 → 손쉬운 사용 → 읽기 및 말하기 → 음성 → 영어에서 음성을 내려받아 주세요.<br>
             윈도우: 설정 → 시간 및 언어 → 음성에서 영어 음성을 추가해 주세요.</p>`}
+        <label class="sfx-toggle"><input type="checkbox" id="maleOn" ${s.male ? 'checked' : ''}> 👦 남자 목소리 먼저</label>
+        ${s.male && cur && !isMale(cur) && tts.current() && isMale(tts.current()) ? `<p class="voice-note">이 기기에 ${ACCENTS[s.accent].label} 남자 음성이 없어 <b>${esc(tts.current().name)}</b>(${tts.current().lang}) 남자 음성으로 읽어요. 아이패드는 설정 → 손쉬운 사용 → 읽기 및 말하기 → 음성 → 영어 → 미국에서 <b>Alex</b> 를 받으면 미국식 남자 음성이 돼요.</p>` : ''}
         <p class="voice-note">발음기호는 미국식 기준이에요.</p>
         <label class="sfx-toggle"><input type="checkbox" id="sfxOn" ${sfx.on ? 'checked' : ''}> 🔔 정답·오답 효과음</label>
         <div class="done-actions">
@@ -308,6 +325,7 @@
       const sel = dlg.querySelector('#voiceSel');
       if (sel) sel.onchange = () => { s.name = sel.value; tts.save(); tts.say(ACCENTS[s.accent].test); };
       dlg.querySelector('#voiceTest').onclick = () => tts.say(ACCENTS[s.accent].test);
+      dlg.querySelector('#maleOn').onchange = (e) => { s.male = e.target.checked; s.name = ''; tts.save(); draw(); tts.say(ACCENTS[s.accent].test); };
       dlg.querySelector('#sfxOn').onchange = (e) => { sfx.set(e.target.checked); if (sfx.on) sfx.ok(); };
       dlg.querySelector('#voiceClose').onclick = () => { dlg.close(); route(); };
     };
