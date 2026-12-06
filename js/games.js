@@ -135,7 +135,7 @@
     const b = app().querySelector('#gQuit');
     if (b) b.onclick = () => { if (!confirmFirst || confirm('게임을 그만둘까요?')) T().go('#/game'); };
   }
-  const say = (w) => { notePlayed(w); T().tts.say(w.word); };
+  const say = (w, queue) => { notePlayed(w); T().tts.say(w.word, false, null, queue); };
   const sfx = (k) => { const s = T().sfx; if (s) s[k](); };
   const sayAfter = (w) => { notePlayed(w); T().sayAfterSfx(w.word); };
 
@@ -2801,7 +2801,7 @@
     if (rhythmLoading) return rhythmLoading;
     rhythmLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'js/rhythm.js?v=18'; s.async = true;
+      s.src = 'js/rhythm.js?v=19'; s.async = true;
       s.onload = () => (window.TWRhythm ? resolve() : reject(new Error('no TWRhythm')));
       s.onerror = () => { rhythmLoading = null; reject(new Error('load failed')); };
       document.head.appendChild(s);

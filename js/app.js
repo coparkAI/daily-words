@@ -122,38 +122,45 @@
       return tts.list(other).find(isMale) || vs[0] || null;
     },
     warned: false,
-    say(text, slow = false, btn) {
+    // queue: 앞 말을 끊지 않고 뒤에 줄 세운다 (리듬 게임 끝의 단어 읽기처럼 빨리 이어 말할 때)
+    say(text, slow = false, btn, queue = false) {
       if (!('speechSynthesis' in window)) return toast('이 브라우저는 소리 듣기를 지원하지 않아요');
       const voice = tts.current();
       if (!voice) {
         // 음성 목록이 아직 안 불러와졌으면 잠시 뒤 한 번 더 시도
-        if (!tts.retried) { tts.retried = true; return setTimeout(() => tts.say(text, slow, btn), 400); }
+        if (!tts.retried) { tts.retried = true; return setTimeout(() => tts.say(text, slow, btn, queue), 400); }
       }
       // 2026-12-06 아이패드 미니 "또 단어소리가 안난다": 음성 목록이 늦게 오면 예전엔 한 번 다시 해 보고
       // 그 뒤로는 소리 없이 끝났다 → 목록이 없어도 언어만 정해서 말한다 (iOS 는 기본 음성으로 읽는다)
       tts.retried = false;
       if (!voice && !tts.warned) { tts.warned = true; toast(`이 기기에 ${ACCENTS[tts.settings.accent].label} 영어 음성이 없어요. 🔊 발음 설정을 확인해 주세요`); }
       // 2026-12-05 아이패드: 말하는 중이 아닐 때 cancel() 바로 뒤 speak() 를 하면 iOS 가 새 소리를 버리기도 해서, 말하는 중일 때만 끊는다
-      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+      if (!queue && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
       if (speechSynthesis.paused) speechSynthesis.resume();   // iOS 는 다른 소리·잠금 뒤 멈춘 채로 남기도 한다
-      tts.speak(text, slow, btn, voice, 0);
+      tts.speak(text, slow, btn, voice, false, queue);
     },
-    // 한 번 말하기. 고른 음성으로 2.5초 안에 시작하지 않거나 오류가 나면 같은 음성으로 한 번 더,
-    // 그래도 안 되면 그 단어만 음성을 정하지 않고 (언어만). 다음 단어는 다시 고른 음성으로
-    speak(text, slow, btn, voice, tries = 0) {
+    // 한 번 말하기. 고른 음성을 정해서(u.voice) 말하고, 2.5초 안에 시작하지 않거나 오류가 나면 그 뒤로는
+    // 이번 접속 동안 음성을 정하지 않고 언어만 정한다(langOnly). 언어는 고른 음성의 언어 그대로라 iOS 는
+    // 그 언어의 기본 음성으로 읽는다 (en-GB → Daniel, 남자). 다시 시도는 한 번뿐 — 단어마다 기다리지 않는다
+    // 2026-12-06 아이패드 미니 "고칠 때마다 소리 계속 안 난다": v18 은 단어마다 고른 음성으로 두 번 기다려서
+    // (최대 5초) 소리가 안 나는 것처럼 됐다 → 이렇게 바꿈. 말하는 중(speaking)이면 시작한 것으로 본다
+    speak(text, slow, btn, voice, retry = false, queued = false) {
       const u = new SpeechSynthesisUtterance(text);
-      if (voice) { try { u.voice = voice; } catch (e) { voice = null; } }
+      let useVoice = !!voice && !tts.langOnly;
+      if (useVoice) { try { u.voice = voice; } catch (e) { useVoice = false; } }
       u.lang = voice ? voice.lang : ACCENTS[tts.settings.accent].lang;
       u.rate = slow ? 0.6 : 0.9;
       let started = false;
       const again = (why) => {
-        if (started || !voice || tts.cur !== u) return;
-        tts.log(`다시: ${why} → ${tries ? '이 단어만 기본 음성' : '같은 음성으로 한 번 더'}`);
+        if (started || !useVoice || retry || tts.cur !== u) return;
+        if (speechSynthesis.speaking && !speechSynthesis.pending) { tts.log(`시작 알림 없음, 말하는 중이라 그대로: ${why}`); return; }
+        tts.langOnly = true;   // 이 기기에선 이번 접속 동안 언어만 정해서
+        tts.log(`다시: ${why} → 이제부터 언어만 (${u.lang})`);
         if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();   // 시작 못 하고 걸려 있는 말은 치운다
-        tts.speak(text, slow, btn, tries ? null : voice, tries + 1);
+        tts.speak(text, slow, btn, voice, true);
       };
-      u.onstart = () => { started = true; tts.log(`시작: ${text} (${voice ? voice.name : '기본'})`); };
-      u.onend = () => { if (btn) btn.classList.remove('playing'); };
+      u.onstart = () => { started = true; tts.log(`시작: ${text} (${useVoice ? voice.name : '언어만 ' + u.lang})`); };
+      u.onend = () => { started = true; if (btn) btn.classList.remove('playing'); };
       u.onerror = (e) => {
         if (btn) btn.classList.remove('playing');
         tts.log(`오류: ${e && e.error}`);
@@ -161,9 +168,17 @@
       };
       if (btn) btn.classList.add('playing');
       tts.cur = u;   // iOS 는 참조가 없는 말을 중간에 버리기도 한다
-      tts.log(`말하기: ${text} · 음성 ${speechSynthesis.getVoices().length}개 · ${voice ? voice.name : '기본'}`);
+      tts.log(`말하기: ${text} · 음성 ${speechSynthesis.getVoices().length}개 · ${useVoice ? voice.name : '언어만 ' + u.lang}`);
       speechSynthesis.speak(u);
-      if (voice) setTimeout(() => again('2.5초 동안 시작 안 함'), 2500);
+      if (useVoice && !queued) {
+        let n = 0;
+        const poll = () => {
+          if (started || tts.cur !== u) return;
+          if (speechSynthesis.speaking && !speechSynthesis.pending) { started = true; return; }
+          if (++n >= 10) again('2.5초 동안 시작 안 함'); else setTimeout(poll, 250);
+        };
+        setTimeout(poll, 250);
+      }
     },
     // 숨은 확인 화면: 주소에 ?ttsdebug=1 → 화면 아래에 말하기 기록
     log(msg) {
