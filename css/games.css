@@ -912,3 +912,22 @@ body.game-full #app { padding-bottom: 0; }
 .wt-base { color: #c8ffe8; font-size: .8em; }
 .wt-pop b { display: block; font-size: 20px; color: #fff7a0; } .wt-pop span { display: block; margin-top: 4px; font-size: 17px; } .wt-pop .en { color: #9affd0; } .wt-pop em { font-style: normal; color: #ffd23a; margin-left: 4px; }
 @media (max-width: 760px) { .wt-board { margin-right: 0; width: min(96vw, 560px); } .wt-side { min-width: 0; width: 100%; } }
+
+/* 2026-12-11 단어 타워 디펜스 V79: 💰 숫자 톡, 성 맞으면 ❤️ 흔들, 알림 통 튀며 등장, 정답 톡·오답 흔들 */
+#tdGold, #tdLives { display: inline-block; }
+#tdGold.bump { -webkit-animation: tdbump .32s cubic-bezier(.34,1.56,.64,1); animation: tdbump .32s cubic-bezier(.34,1.56,.64,1); }
+@-webkit-keyframes tdbump { 0% { -webkit-transform: scale(1); } 45% { -webkit-transform: scale(1.22); } 100% { -webkit-transform: scale(1); } }
+@keyframes tdbump { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1); } }
+#tdLives.hit { -webkit-animation: tdshake .42s ease-in-out; animation: tdshake .42s ease-in-out; }
+@-webkit-keyframes tdshake { 0%, 100% { -webkit-transform: translateX(0); } 20% { -webkit-transform: translateX(-5px) rotate(-6deg); } 40% { -webkit-transform: translateX(4px) rotate(5deg); } 60% { -webkit-transform: translateX(-3px); } 80% { -webkit-transform: translateX(2px); } }
+@keyframes tdshake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px) rotate(-6deg); } 40% { transform: translateX(4px) rotate(5deg); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.td-banner.show { -webkit-animation: tdbanner 1.6s ease-out forwards; animation: tdbanner 1.6s ease-out forwards; }
+@-webkit-keyframes tdbanner { 0% { opacity: 0; -webkit-transform: scale(.5); } 12% { opacity: 1; -webkit-transform: scale(1.12); } 20% { -webkit-transform: scale(.96); } 28% { -webkit-transform: scale(1); } 82% { opacity: 1; -webkit-transform: translateY(0); } 100% { opacity: 0; -webkit-transform: translateY(-12px); } }
+@keyframes tdbanner { 0% { opacity: 0; transform: scale(.5); } 12% { opacity: 1; transform: scale(1.12); } 20% { transform: scale(.96); } 28% { transform: scale(1); } 82% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-12px); } }
+.tq-opt.right { -webkit-animation: tdpop .36s cubic-bezier(.34,1.56,.64,1); animation: tdpop .36s cubic-bezier(.34,1.56,.64,1); }
+.tq-opt.wrong { -webkit-animation: tdno .4s ease-in-out; animation: tdno .4s ease-in-out; }
+@-webkit-keyframes tdpop { 0% { -webkit-transform: scale(1); } 45% { -webkit-transform: scale(1.08); } 100% { -webkit-transform: scale(1); } }
+@keyframes tdpop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@-webkit-keyframes tdno { 0%, 100% { -webkit-transform: translateX(0); } 20% { -webkit-transform: translateX(-7px); } 40% { -webkit-transform: translateX(6px); } 60% { -webkit-transform: translateX(-4px); } 80% { -webkit-transform: translateX(2px); } }
+@keyframes tdno { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) { #tdGold.bump, #tdLives.hit, .tq-opt.right, .tq-opt.wrong { -webkit-animation: none; animation: none; } }

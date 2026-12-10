@@ -2801,7 +2801,7 @@
     if (rhythmLoading) return rhythmLoading;
     rhythmLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'js/rhythm.js?v=21'; s.async = true;
+      s.src = 'js/rhythm.js?v=22'; s.async = true;
       s.onload = () => (window.TWRhythm ? resolve() : reject(new Error('no TWRhythm')));
       s.onerror = () => { rhythmLoading = null; reject(new Error('load failed')); };
       document.head.appendChild(s);
