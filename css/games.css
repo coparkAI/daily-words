@@ -931,3 +931,11 @@ body.game-full #app { padding-bottom: 0; }
 @-webkit-keyframes tdno { 0%, 100% { -webkit-transform: translateX(0); } 20% { -webkit-transform: translateX(-7px); } 40% { -webkit-transform: translateX(6px); } 60% { -webkit-transform: translateX(-4px); } 80% { -webkit-transform: translateX(2px); } }
 @keyframes tdno { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
 @media (prefers-reduced-motion: reduce) { #tdGold.bump, #tdLives.hit, .tq-opt.right, .tq-opt.wrong { -webkit-animation: none; animation: none; } }
+
+/* 단어 대모험 무기 고르기 (요구사항 15.4) */
+.qs-weap { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; margin: 0 0 12px; }
+.qs-wp { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; margin: 0 5px; padding: 6px 12px; min-width: 84px; border-radius: 12px; border: 2px solid rgba(255,255,255,.22); background: rgba(255,255,255,.07); color: #fff; cursor: pointer; font: inherit; }
+.qs-wp i { font-style: normal; font-size: 22px; line-height: 1.1; }
+.qs-wp b { font-size: 14px; margin-top: 2px; }
+.qs-wp small { font-size: 11px; opacity: .75; }
+.qs-wp.on { border-color: #7fe3ff; background: rgba(127,227,255,.16); box-shadow: 0 0 0 3px rgba(127,227,255,.22); }
