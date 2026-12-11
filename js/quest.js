@@ -650,6 +650,8 @@
       const x = Math.round(s.x - camX); const y = Math.round(s.y);
       if (s.kind === 'rock') { AR.sprite(c, x - 7, y - 7, [[2, 0, 10, 14, '#8a7a64'], [0, 2, 14, 10, '#8a7a64'], [3, 2, 4, 3, '#b0a088'], [8, 8, 3, 3, '#5a4a38']], Math.floor(t * 12) % 2 === 0, undefined, 14); return; }
       if (s.kind === 'gear') { c.save(); c.translate(x, y); c.rotate(t * 10); c.fillStyle = '#140c1c'; c.beginPath(); c.arc(0, 0, 8, 0, Math.PI * 2); c.fill(); c.fillStyle = '#c9a24a'; for (let k = 0; k < 8; k++) { c.rotate(Math.PI / 4); c.fillRect(-1, -9, 3, 4); } c.beginPath(); c.arc(0, 0, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = '#140c1c'; c.fillRect(-1, -1, 3, 3); c.restore(); return; }
+      const ci = s.kind === 'clone' && AR.bossImg && AR.bossImg('ninja', true, false, true);   // 분신: 새 닌자 그림을 반투명하게 (요구사항 15.5)
+      if (ci) { c.save(); c.globalAlpha = 0.55; c.drawImage(ci.img, x - (ci.img.width >> 1), y - ci.img.height + 1); c.restore(); return; }
       if (s.kind === 'clone') { c.save(); c.globalAlpha = 0.6; AR.sprite(c, x - 8, y - 34, [[2, 0, 12, 12, '#2a0a3a'], [2, 4, 12, 3, '#f3c39b'], [1, 12, 14, 14, '#2a0a3a'], [1, 22, 14, 2, '#a020f0'], [2, 26, 4, 8, '#2a0a3a'], [10, 26, 4, 8, '#2a0a3a'], [14, 8, 6, 2, '#a020f0']], false, false, 16); c.restore(); AR.glow(c, x, y - 17, 14, '#a020f0', 0.2); return; }
       if (s.kind === 'laser') {
         const x0 = Math.round(camLock - 10 - camX); const x1 = Math.round(s.x1 - camX);
@@ -820,7 +822,12 @@
       const cx0 = camX; camX = Math.round(camX);
       drawGround();
       ents.forEach((e) => { if (e.alive || e.t === 'chest' || e.t === 'flag') drawEnt(e); });
-      if (boss && !(boss.state === 'dead' && boss.dead > 1.5)) { const col = (cc) => (boss.flash > 0 ? '#ffffff' : cc); BD.draw(c, boss, Math.round(boss.x - camX), Math.round(boss.y), t, col, boss.ph); }
+      if (boss && !(boss.state === 'dead' && boss.dead > 1.5)) {
+        const col = (cc) => (boss.flash > 0 ? '#ffffff' : cc); const bx = Math.round(boss.x - camX); const by = Math.round(boss.y);
+        const bi = AR.bossImg && AR.bossImg(st.boss, boss.act > 0, boss.flash > 0, boss.ph);   // 도트 보스 (요구사항 15.5 R3·R4): 서 있기/공격, 화나면 붉게
+        if (bi) { const w = bi.img.width * bi.s; const h = bi.img.height * bi.s; const bob = boss.act > 0 ? 0 : (Math.sin(t * 3) > 0 ? 0 : bi.s); c.imageSmoothingEnabled = false; c.drawImage(bi.img, bx - (w >> 1), by - h + bi.s + bob, w, h); c.imageSmoothingEnabled = true; }
+        else BD.draw(c, boss, bx, by, t, col, boss.ph);
+      }
       shots.forEach(drawShot);
       c.save(); c.translate(-camX, 0); AR.drawHero(c, p, t); c.restore();
       booms.forEach(drawBoom);
