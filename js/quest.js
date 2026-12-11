@@ -634,7 +634,7 @@
         const sz = AR.ESIZE[e.kind] || [12, 12]; const f = Math.floor(e.t2 || 0);
         // 도트 적 (요구사항 15.4 Q7): 뛰는 적은 공중이면 b, 쏘는 적은 쏘기 직전·직후 b, 나머지는 번갈아
         const fi = e.beh === 'hop' ? (e.y < e.baseY - 1 ? 1 : 0) : e.beh === 'shoot' ? (e.shootT < 0.45 || e.shootT > 2.3 ? 1 : 0) : f % 2;
-        const img = AR.enemyImg && AR.enemyImg(e.kind, fi, e.flashT > 0);
+        const img = AR.enemyImg && AR.enemyImg(e.kind, fi, e.flashT > 0, st.style);
         if (img) {
           const flip = e.vx > 0 && e.beh === 'walk'; const ix = x - (img.width >> 1); const iy = y - img.height + 1;
           if (flip) { c.save(); c.translate(ix + img.width, iy); c.scale(-1, 1); c.drawImage(img, 0, 0); c.restore(); } else c.drawImage(img, ix, iy);
