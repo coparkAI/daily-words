@@ -580,5 +580,13 @@ dialog:not([open]) { display: none; }
 /* 2026-12-05 주간 출력: 뜻 정답 쪽 */
 .wk-ans td.m { font-size: 8pt; line-height: 1.15; color: #222; }
 /* 2026-12-12 철자 쓰기 쪽: # · 뜻 · 빈 영어 칸 */
-.wk-spell th:nth-child(3n+2), .wk-spell td.mm { width: 14%; }
-.wk-spell td.mm { font-size: 8pt; line-height: 1.15; color: #222; }
+/* 2026-12-12 사용자: 뜻 쓰기 줄 간격 늘림, 철자 쓰기는 한 줄에 2개 + 영어 4선 칸 */
+.wk-list td { height: 8.6mm; }
+.wk-spell td { height: 8mm; }
+.wk-spell td.n, .wk-spell th.n { width: 5%; }
+.wk-spell th:nth-child(3n+2), .wk-spell td.mm { width: 18%; }
+.wk-spell td.mm { font-size: 9pt; line-height: 1.15; color: #222; }
+.wk-spell td.sp { padding: 0 6px; }
+.wk-spell .l4 { height: 6.4mm; position: relative; border-top: 1px solid #666; border-bottom: 1px solid #666; }
+.wk-spell .l4::before { content: ''; position: absolute; left: 0; right: 0; top: 33%; border-top: 1px dashed #888; }
+.wk-spell .l4::after { content: ''; position: absolute; left: 0; right: 0; top: 66%; border-top: 1.5px solid #d46a6a; }

@@ -1266,7 +1266,8 @@
     const words = [].concat(...days.map((d) => lv.days[d]));
     if (!words.length) { toast('이 기간에는 아직 준비된 단어가 없어요'); return go(`#/${lv.code}/week`); }
     // 2026-12-05 사용자: 여백이 너무 많음 → 단어장은 한 줄에 3개(Day 칸 없음)
-    const L_COLS = 3; const L_ROWS = 34;
+    // 2026-12-12 사용자: 뜻 쓰는 줄 간격 늘림(34 → 28줄), 철자 쓰기는 4선 칸으로 한 줄에 2개·30줄
+    const L_COLS = 3; const L_ROWS = 28; const S_COLS = 2; const S_ROWS = 30;
     let name = ''; let list = words; let spell = shuffle(words);   // 철자 쓰기 쪽은 첫째 장을 보고 베끼지 못하게 따로 섞음
     const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
     // 한 쪽 안에서 위→아래, 다음 칸으로 (세로 순서)
@@ -1290,11 +1291,11 @@
           <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="w">${esc(w.word)}</td><td class="m"></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
         </section>`));
       // 2026-12-12 사용자: 첫째 장 뜻 쓰기, 둘째 장 철자 쓰기(뜻을 보고 영어 단어 쓰기, 순서 따로 섞음). 정답 쪽은 없앰
-      chunk(spell, L_COLS * L_ROWS).forEach((pg, pi) => pages.push(`
+      chunk(spell, S_COLS * S_ROWS).forEach((pg, pi) => pages.push(`
         <section class="sheet">
           ${head('단어장 · 철자 쓰기')}
-          <table class="wk-grid wk-list wk-spell"><thead><tr>${'<th class="n">#</th><th>뜻</th><th>영어 쓰기</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
-          <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="mm">${esc(w.meaning)}</td><td class="sp"></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
+          <table class="wk-grid wk-list wk-spell"><thead><tr>${'<th class="n">#</th><th>뜻</th><th>영어 쓰기</th>'.repeat(S_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
+          <tbody>${grid(pg, S_COLS, pi * S_COLS * S_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="mm">${esc(w.meaning)}</td><td class="sp"><div class="l4"></div></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
         </section>`));
       $('#sheets').innerHTML = pages.map((p, i) => p.replace('</section>', `<div class="foot">쌍둥이의 하루 영단어 · 주간 복습 · ${i + 1} / ${pages.length}쪽</div></section>`)).join('');
     };
