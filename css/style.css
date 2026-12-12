@@ -579,3 +579,6 @@ dialog:not([open]) { display: none; }
 
 /* 2026-12-05 주간 출력: 뜻 정답 쪽 */
 .wk-ans td.m { font-size: 8pt; line-height: 1.15; color: #222; }
+/* 2026-12-12 철자 쓰기 쪽: # · 뜻 · 빈 영어 칸 */
+.wk-spell th:nth-child(3n+2), .wk-spell td.mm { width: 14%; }
+.wk-spell td.mm { font-size: 8pt; line-height: 1.15; color: #222; }

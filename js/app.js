@@ -1184,8 +1184,8 @@
     let r = null;
     try { r = (JSON.parse(localStorage.getItem(WEEK_KEY)) || {})[lv.code]; } catch (e) { r = null; }
     if (r && r.from && r.to) { const a = clampDay(lv, r.from); const b = clampDay(lv, r.to); return { from: Math.min(a, b), to: Math.max(a, b) }; }
-    const last = clampDay(lv, store.get()[lv.code] || 1);   // 처음: 마지막으로 본 Day 까지 7일
-    const from = Math.max(1, last - 6); return { from, to: clampDay(lv, from + 6) };
+    const last = clampDay(lv, store.get()[lv.code] || 1);   // 처음: 마지막으로 본 Day 까지 6일 (2026-12-12 사용자: 7일 → 6일)
+    const from = Math.max(1, last - 5); return { from, to: clampDay(lv, from + 5) };
   }
   function saveWeek(lv, r) { try { const all = JSON.parse(localStorage.getItem(WEEK_KEY)) || {}; all[lv.code] = r; localStorage.setItem(WEEK_KEY, JSON.stringify(all)); } catch (e) { /* 저장 불가 환경 */ } }
   function weekDays(lv, r) { const ds = []; for (let d = r.from; d <= r.to; d++) if (isReady(lv, d)) ds.push(d); return ds; }
@@ -1205,7 +1205,7 @@
           <span class="wk-tilde">~</span>
           <label class="wk-in"><span>끝</span><b>Day</b><input type="number" id="wkTo" min="1" max="${lv.totalDays}" inputmode="numeric"></label>
         </div>
-        <div class="wk-quick"><span>기간</span>${[3, 5, 7, 10, 14].map((n) => `<button class="chip" data-len="${n}">${n}일</button>`).join('')}</div>
+        <div class="wk-quick"><span>기간</span>${[6].map((n) => `<button class="chip" data-len="${n}">${n}일</button>`).join('')}</div>
         <p class="wk-sum" id="wkSum"></p>
         <div class="wk-topics" id="wkTopics"></div>
       </section>
@@ -1216,7 +1216,7 @@
         </div>
         <div class="wk-act-btns">
           <button class="btn primary" id="wkBlocks">🧩 철자 블록 시작</button>
-          <button class="btn soft" id="wkPrint">🖨 단어장 출력 (뜻 쓰기)</button>
+          <button class="btn soft" id="wkPrint">🖨 단어장 출력 (뜻·철자 쓰기)</button>
         </div>
       </section>
       <div id="wkList"></div>`;
@@ -1260,14 +1260,14 @@
     draw();
   }
 
-  // P-03 주간 단어장(뜻 쓰기) (요구사항 27장)
+  // P-03 주간 단어장 (요구사항 27장 W5): 첫째 장 뜻 쓰기 + 둘째 장 철자 쓰기 (2026-12-12)
   function renderWeekPrint(lv) {
     const r = weekRange(lv); const days = weekDays(lv, r);
     const words = [].concat(...days.map((d) => lv.days[d]));
     if (!words.length) { toast('이 기간에는 아직 준비된 단어가 없어요'); return go(`#/${lv.code}/week`); }
     // 2026-12-05 사용자: 여백이 너무 많음 → 단어장은 한 줄에 3개(Day 칸 없음)
     const L_COLS = 3; const L_ROWS = 34;
-    let name = ''; let list = words;
+    let name = ''; let list = words; let spell = shuffle(words);   // 철자 쓰기 쪽은 첫째 장을 보고 베끼지 못하게 따로 섞음
     const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
     // 한 쪽 안에서 위→아래, 다음 칸으로 (세로 순서)
     const grid = (pg, cols, base, cell, empty) => {
@@ -1289,12 +1289,12 @@
           <table class="wk-grid wk-list"><thead><tr>${'<th class="n">#</th><th>단어</th><th>뜻 쓰기</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
           <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="w">${esc(w.word)}</td><td class="m"></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
         </section>`));
-      // 2026-12-05 사용자: 시험지(영어 단어 쓰기)는 없앰 — 단어장(뜻 쓰기) + 뜻 정답 쪽 (같은 번호·같은 순서)
-      chunk(list, L_COLS * L_ROWS).forEach((pg, pi) => pages.push(`
+      // 2026-12-12 사용자: 첫째 장 뜻 쓰기, 둘째 장 철자 쓰기(뜻을 보고 영어 단어 쓰기, 순서 따로 섞음). 정답 쪽은 없앰
+      chunk(spell, L_COLS * L_ROWS).forEach((pg, pi) => pages.push(`
         <section class="sheet">
-          ${head('정답 · 뜻', '채점: ______ / ' + list.length)}
-          <table class="wk-grid wk-list wk-ans"><thead><tr>${'<th class="n">#</th><th>단어</th><th>뜻</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
-          <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="w">${esc(w.word)}</td><td class="m">${esc(w.meaning)}</td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
+          ${head('단어장 · 철자 쓰기')}
+          <table class="wk-grid wk-list wk-spell"><thead><tr>${'<th class="n">#</th><th>뜻</th><th>영어 쓰기</th>'.repeat(L_COLS).replace(/<th class="n">/g, (m, i) => (i ? '<th class="n sep">' : m))}</tr></thead>
+          <tbody>${grid(pg, L_COLS, pi * L_COLS * L_ROWS, (w, n, x) => `<td class="n${sep(x)}">${n}</td><td class="mm">${esc(w.meaning)}</td><td class="sp"></td>`, (x) => `<td class="n${sep(x)}"></td><td></td><td></td>`)}</tbody></table>
         </section>`));
       $('#sheets').innerHTML = pages.map((p, i) => p.replace('</section>', `<div class="foot">쌍둥이의 하루 영단어 · 주간 복습 · ${i + 1} / ${pages.length}쪽</div></section>`)).join('');
     };
@@ -1312,7 +1312,7 @@
       </div>
       <div id="sheets"></div>`;
     $('#name').oninput = (e) => { name = e.target.value; draw(); };
-    $('#wkShuffle').onclick = () => { list = shuffle(words); draw(); };
+    $('#wkShuffle').onclick = () => { list = shuffle(words); spell = shuffle(words); draw(); };
     $('#wkOrder').onclick = () => { list = words; draw(); };
     keyHandler = null;
     draw();
