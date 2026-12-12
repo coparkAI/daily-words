@@ -226,7 +226,7 @@
     function hud() {
       const k = `${lives}|${Math.round(shownGold)}|${wave}|${state}|${Math.ceil(prepT)}|${mana}|${boss ? Math.ceil(boss.hp) : ''}`; if (k === hk) return; hk = k;
       $('#tdLives').textContent = `❤️ ${lives}`; $('#tdLives').classList.toggle('low', lives <= 5);
-      $('#tdGold').textContent = `💰 ${Math.round(shownGold).toLocaleString()}`; $('#tdWave').textContent = `🌊 ${Math.min(wave, 10)}/10`;
+      $('#tdGold').textContent = `💰 ${Math.round(shownGold).toLocaleString()}`; refreshMenu(); $('#tdWave').textContent = `🌊 ${Math.min(wave, 10)}/10`;
       const go = $('#tdGo');
       if (state === 'prep' && !over) { go.style.display = ''; go.innerHTML = `${wave === 10 ? '⚠ 보스 웨이브' : `🌊 웨이브 ${wave}`} 시작 ▶ <small>${Math.ceil(prepT)}초${wave > 1 || prepT < 15 ? ` · 지금 시작하면 +${Math.ceil(prepT) * 2}💰` : ''}</small>`; }
       else go.style.display = 'none';
@@ -287,7 +287,7 @@
         if (!tw.br && tw.lvl === 3) ['a', 'b'].forEach((b) => items.push({ icon: AR.towerIcon(tw.type, b), label: info[b].name, cost: brCost(tw.type), act: () => evolve(tw, b) }));
         items.push({ sell: true, label: '팔기', cost: -Math.floor(tw.spent * 0.7), act: () => sell(tw) });
       }
-      const n = items.length;
+      menu.items = items; const n = items.length;
       el.innerHTML = `<div class="td-menu-title">${menu.pad ? '탑 짓기' : `${menu.tw.br ? AR.TOWER_INFO[menu.tw.type][menu.tw.br].name : `${AR.TOWER_INFO[menu.tw.type].name} ${menu.tw.lvl}단계`}`}</div>` + items.map((it, i) => {
         const ang = -Math.PI / 2 + (i - (n - 1) / 2) * (n > 3 ? 0.95 : 1.15);
         const can = it.sell || gold >= it.cost;
@@ -300,10 +300,12 @@
         it.act();
       }));
     }
+    // 메뉴가 열린 채로 골드가 바뀌면 살 수 있는 칸을 다시 켬 (2026-12-12 고침: 열 때만 확인해서 돈이 생겨도 회색으로 남던 문제)
+    function refreshMenu() { if (!menu || !menu.items) return; $('#tdMenu').querySelectorAll('.td-mi').forEach((el) => { const it = menu.items[+el.dataset.i]; if (it) el.classList.toggle('poor', !it.sell && gold < it.cost); }); }
     function placeMenu() { const el = $('#tdMenu'); const p = menu.pad || menu.tw; el.style.left = `${p.x * scale}px`; el.style.top = `${p.y * scale}px`; }
     function build(pad, type) {
       const cost = AR.TOWER_INFO[type].cost; gold -= cost;
-      const tw = { type, lvl: 1, br: null, x: pad.x, y: pad.y, pad, cd: 0.5, ang: 0, kick: 0, spent: cost, frozen: 0, sealed: 0, drop: RM ? 0 : 46, dropV: 0, sq: 0, sqV: 0 };
+      const tw = { type, lvl: 1, br: null, x: pad.x, y: pad.y, pad, cd: 0.5, ang: 0, kick: 0, spent: cost, frozen: 0, sealed: 0, stun: 0, drop: RM ? 0 : 46, dropV: 0, sq: 0, sqV: 0 };
       tw.s = stats(type, 1, null); towers.push(tw); SND.build(); if (RM) dust(pad.x, pad.y, '#c8c0b0'); closeMenu(); hud();
     }
     function upgrade(tw) { const cost = upCost(tw.type, tw.lvl); gold -= cost; tw.spent += cost; tw.lvl++; tw.s = stats(tw.type, tw.lvl, null); SND.up(); if (!RM) tw.sqV -= 6; sparkle(tw.x, tw.y - 14, '#ffe35a'); openMenu({ tw }); hud(); }
@@ -423,7 +425,9 @@
     // ----- 괴물 -----
     function spawn(type, d, opts) {
       const D = AR.MON[type]; const o = opts || {};
-      const hpMul = D.boss ? DF.hp * 1.8 : (1 + 0.15 * (wave - 1)) * MAPMULT * DF.hp;   // 2026-11-29: 보스 체력 1.8배
+      // 2026-11-29: 보스 체력 1.8배 / 2026-12-12: 적 체력 +50% (요구사항 16.2 U6) — 첫 웨이브 +20%에서 4웨이브부터 +50%로 올라감 (뒤쪽 맵 초반이 막히지 않게), 보스는 +40% (스턴이 더해져서 +50%는 마왕 맵이 못 깨짐)
+      const hpUp = tt && D.boss && window.__tdBossX ? window.__tdBossX : tt && window.__tdHpX ? window.__tdHpX : D.boss ? 1.4 : 1.2 + 0.1 * Math.min(3, wave - 1);
+      const hpMul = (D.boss ? DF.hp * 1.8 : (1 + 0.15 * (wave - 1)) * MAPMULT * DF.hp) * hpUp;
       const hp = Math.round((o.hp || D.hp) * hpMul);
       const m = { id: ++mid, type, hp, max: hp, d: d || 0, x: -20, y: 0, slowT: 0, slowF: 0, stunT: 0, burnT: 0, burnD: 0, flash: 0, seed: Math.random(), fx: 1, abil: 3, shield: 0, hidden: 0, stompT: 0 };
       const p = AR.posAt(L, m.d); m.x = p.x; m.y = p.y; mons.push(m);
@@ -458,7 +462,17 @@
       if (m.type === 'kingslime') for (let k = 0; k < 4; k++) spawn('slime', Math.max(0, m.d - k * 10), { hp: 160 });
       if (D.boss) { boss = null; $('#tdBoss').classList.remove('show'); camKick(8, m.x, m.y); boom(m.x, m.y - 10, 50, '#ffffff'); banner(`🎉 ${AR.BOSS_NAME[m.type]} 물리침!`, 'good', 1600); bgm.play(map.song); }
     }
+    // 보스 스턴 (요구사항 16.2 U7): 보스 모두 8초마다 쿵! → 둘레 탑 2.5초 멈춤, 범위는 뒤쪽 맵일수록 넓음
+    const STUN_R = [70, 76, 82, 88, 94][mi];
+    function bossStun(m) {
+      m.stompT = 0.4; camKick(5, m.x, m.y); SND.boom();
+      shots.push({ k: 'pulse', x: m.x, y: m.y, r: STUN_R, t: 0, life: 0.6, col: '#ffe35a' }); shots.push({ k: 'pulse', x: m.x, y: m.y, r: STUN_R * 0.6, t: 0, life: 0.45, col: '#ffffff' });
+      burst(m.x, m.y, 2, 10, ['#e8d8b0', '#ffffff', '#b8a888'], 90, 120, 2.5, 'pebble', 1.2);
+      let n = 0; towers.forEach((tw) => { if (Math.hypot(tw.x - m.x, tw.y - m.y) < STUN_R) { tw.stun = 2.5; n++; } });
+      banner(n ? `💫 쿵! 탑 ${n}개가 기절했어요` : '💫 쿵!', 'bad', 1100);
+    }
     function bossAbility(m, dt) {
+      if (!m.hidden) { m.stunCd = (m.stunCd == null ? 5 : m.stunCd) - dt; if (m.stunCd <= 0) { m.stunCd = 8; bossStun(m); } }
       m.abil -= dt; if (m.stompT > 0) m.stompT -= dt; if (m.shield > 0) m.shield -= dt; if (m.hidden > 0) { m.hidden -= dt; if (m.hidden <= 0) m.hidden = 0; }
       if (m.abil > 0) return;
       switch (m.type) {
@@ -564,7 +578,7 @@
       towers.forEach((tw) => {
         if (tw.drop > 0) { tw.dropV += 900 * dt; tw.drop -= tw.dropV * dt; if (tw.drop <= 0) { tw.drop = 0; tw.sqV += 7; dust(tw.x, tw.y, '#c8c0b0'); SND.thud(); camKick(1.2, tw.x, tw.y - 40); } }
         if (tw.sqV || tw.sq) spring(tw, 'sq', 'sqV', 240, 11, dt);
-        if (tw.kick > 0) tw.kick -= dt; if (tw.frozen > 0) { tw.frozen -= dt; return; } if (tw.sealed > 0) { tw.sealed -= dt; return; }
+        if (tw.kick > 0) tw.kick -= dt; if (tw.frozen > 0) { tw.frozen -= dt; return; } if (tw.sealed > 0) { tw.sealed -= dt; return; } if (tw.stun > 0) { tw.stun -= dt; return; }
         tw.cd -= dt; if (tw.cd <= 0) { if (fire(tw)) tw.cd = tw.s.rate; else tw.cd = 0.1; }
         if (tw.type !== 'ice' && tw.type !== 'bolt') { const tg = pickTarget(tw); if (tg) { const want = Math.atan2(tg.y - (tw.y - 18), tg.x - tw.x); tw.ang += Math.atan2(Math.sin(want - tw.ang), Math.cos(want - tw.ang)) * Math.min(1, dt * 12); } }
       });
@@ -605,7 +619,7 @@
       stepDeb(dt);
     }
     function castleChip() {   // V76: 성 벽돌이 떨어짐
-      const [x0, y0] = L.pts[L.pts.length - 1]; const x = Math.min(BW - 22, x0 - 14);
+      const [x0, y0] = L.pts[L.pts.length - 1]; const x = Math.min(BW - 30, x0 - 14);
       burst(x, y0 + 8, 14, 6, ['#dcd6e8', '#9a92b0', '#c8c0da'], 50, 140, 3, 'brick', 1.6); SND.crack(); camKick(3, x, y0);
       const lv = $('#tdLives'); if (lv && !RM) { lv.classList.remove('hit'); void lv.offsetWidth; lv.classList.add('hit'); }
     }
@@ -699,6 +713,8 @@
       } catch (err) { if (window.console) console.error(err); }
     }
     fit(); nextQ(); hud();
+    // 확인용 자동 플레이 (?tdtest=bot): 빨리 돌려 보는 손잡이. 보통 플레이에는 없음
+    if (tt && tt.indexOf('bot') >= 0) window.__tdAPI = { get: () => ({ gold, lives, wave, state, over, towers, mons, pads: L.pads, path: L.pts }), step: (dt) => update(dt), build, upgrade, evolve, upCost, brCost, addGold: (g) => { gold += g; }, addMana: (n) => { mana = Math.min(15, mana + n); }, mana: () => mana, castMeteor, castFreeze, hold: () => { paused = true; } };
     raf = requestAnimationFrame(loop); A.onStop(() => cancelAnimationFrame(raf));
     banner(`MAP ${mi + 1} · ${map.name}<small>길가의 ⭕ 터를 톡 → 탑 짓기 · 옆 문제를 맞혀 💰 벌기</small>`, 'stage', 2600);
   }
