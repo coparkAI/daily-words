@@ -47,39 +47,50 @@
       c.restore();
     }
   }
+  // 요구사항 19.8 D4: 바깥 배경을 PXS 배 낮은 해상도로 그려 크게 붙임 → 도트 느낌. 하늘은 색 띠로 끊어 칠함
+  const PXS = 4;
+  const lo = (w, h) => { const cv = document.createElement('canvas'); cv.width = Math.ceil(w / PXS); cv.height = Math.ceil(h / PXS); const c = cv.getContext('2d'); c.scale(1 / PXS, 1 / PXS); return { cv, c, w, h }; };
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const mixC = (a, b, f) => { const A = hex(a); const B = hex(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(',')})`; };
+  const snap = (v) => Math.round(v / PXS) * PXS;
   function makeBg(themeKey, W, H, seed) {
     const T = THEMES[themeKey] || THEMES.candy; const R = rng(seed || 3);
-    const sky = mk(W, H); const g = sky.c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, T.sky[0]); g.addColorStop(0.55, T.sky[1]); g.addColorStop(1, T.sky[2]); sky.c.fillStyle = g; sky.c.fillRect(0, 0, W, H);
+    const sky = lo(W, H); const BANDS = 14;
+    for (let i = 0; i < BANDS; i++) { const f = i / (BANDS - 1); sky.c.fillStyle = f < 0.55 ? mixC(T.sky[0], T.sky[1], f / 0.55) : mixC(T.sky[1], T.sky[2], (f - 0.55) / 0.45); sky.c.fillRect(0, Math.floor(H * i / BANDS), W, Math.ceil(H / BANDS) + PXS); }
     // 하늘의 큰 빛(해·달)
     const sx = W * 0.82; const sy = H * 0.16; const sun = sky.c.createRadialGradient(sx, sy, 0, sx, sy, H * 0.22); sun.addColorStop(0, themeKey === 'witch' || themeKey === 'king' ? 'rgba(255,240,200,.85)' : 'rgba(255,255,255,.75)'); sun.addColorStop(1, 'rgba(255,255,255,0)'); sky.c.fillStyle = sun; sky.c.fillRect(0, 0, W, H);
     if (themeKey === 'witch' || themeKey === 'king' || themeKey === 'robot') for (let i = 0; i < 70; i++) { sky.c.fillStyle = `rgba(255,255,255,${0.3 + R() * 0.6})`; sky.c.fillRect(R() * W, R() * H * 0.6, 1.5, 1.5); }
     const LW = Math.ceil(W * 1.2);
-    const far = mk(LW, H); drawLayer(far.c, LW, H, T.hill, T.far, false, R);
-    const near = mk(LW, H); drawLayer(near.c, LW, H, T.hill, T.near, true, R);
+    const far = lo(LW, H); drawLayer(far.c, LW, H, T.hill, T.far, false, R);
+    const near = lo(LW, H); drawLayer(near.c, LW, H, T.hill, T.near, true, R);
     const floats = []; for (let i = 0; i < 26; i++) floats.push({ x: R() * W, y: R() * H, z: 0.4 + R() * 0.8, ph: R() * TAU });
-    function tile(c, L, off) { const o = ((off % L.w) + L.w) % L.w; c.drawImage(L.cv, -o, 0, L.w, L.h); c.drawImage(L.cv, L.w - o, 0, L.w, L.h); }
+    function tile(c, L, off) { const o = snap(((off % L.w) + L.w) % L.w); c.drawImage(L.cv, -o, 0, L.w, L.h); c.drawImage(L.cv, L.w - o, 0, L.w, L.h); }
     return {
       draw(c, t, lite) {
+        const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
         c.drawImage(sky.cv, 0, 0, W, H);
         tile(c, far, t * 6); tile(c, near, t * 14);
+        c.imageSmoothingEnabled = sm;
         if (lite) return;
         floats.forEach((f) => {
           let x; let y; const k = T.float;
           if (k === 'bubble' || k === 'spore' || k === 'spark') { y = ((f.y - t * 14 * f.z) % H + H) % H; x = f.x + Math.sin(t * 0.8 + f.ph) * 10; }
           else if (k === 'feather') { y = ((f.y + t * 10 * f.z) % H + H) % H; x = ((f.x + t * 12 * f.z) % W + W) % W; }
           else { x = f.x; y = f.y; }
-          const r = 2 + f.z * 3;
+          const r = 2 + f.z * 3; x = snap(x); y = snap(y); const q = PXS;
           c.globalAlpha = k === 'star' || k === 'sparkle' ? 0.35 + 0.65 * Math.abs(Math.sin(t * 1.5 + f.ph)) : 0.55;
-          if (k === 'bubble') { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, r * 1.4, 0, TAU); c.stroke(); }
-          else if (k === 'spore') AR().circle(c, x, y, r * 0.7, '#fff8c0');
-          else if (k === 'feather') { c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(x, y, r * 1.6, r * 0.6, Math.sin(t + f.ph), 0, TAU); c.fill(); }
-          else if (k === 'spark') AR().circle(c, x, y, r * 0.5, '#7af0ff');
-          else star4(c, x, y, r * 1.3, k === 'star' ? '#fff8c0' : '#ffffff', t + f.ph);
+          if (k === 'bubble') { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x - q, y - 2 * q, 2 * q, q); c.fillRect(x - q, y + q, 2 * q, q); c.fillRect(x - 2 * q, y - q, q, 2 * q); c.fillRect(x + q, y - q, q, 2 * q); c.fillRect(x - q, y - q, q, q); }
+          else if (k === 'spore') { c.fillStyle = '#fff8c0'; c.fillRect(x, y, q, q); }
+          else if (k === 'feather') { c.fillStyle = '#ffffff'; c.fillRect(x - q, y, 3 * q, q); }
+          else if (k === 'spark') { c.fillStyle = '#7af0ff'; c.fillRect(x, y, q, q); }
+          else pxStar(c, x, y, q, f.z > 0.8 ? 2 : 1, k === 'star' ? '#fff8c0' : '#ffffff');
         });
         c.globalAlpha = 1;
       },
     };
   }
+  // 도트 반짝이: 가운데 + 네 팔(arm 칸)
+  function pxStar(c, x, y, q, arm, col) { c.fillStyle = col; c.fillRect(x, y, q, q); for (let i = 1; i <= arm; i++) { c.fillRect(x - i * q, y, q, q); c.fillRect(x + i * q, y, q, q); c.fillRect(x, y - i * q, q, q); c.fillRect(x, y + i * q, q, q); } }
   function star4(c, x, y, r, col, rot) {
     c.save(); c.translate(x, y); c.rotate(rot || 0); c.fillStyle = col; c.beginPath();
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; const rr = i % 2 ? r * 0.3 : r; c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
@@ -98,22 +109,30 @@
       star(x, y, s) { const a = Math.random() * TAU; add({ k: 'star', x, y, vx: Math.cos(a) * s * 1.5, vy: Math.sin(a) * s * 1.5 - s, life: 0.6, max: 0.6, r: s * 0.18, rot: Math.random() * 3 }); },
       ring(x, y, s, ci) { add({ k: 'ring', x, y, life: 0.45, max: 0.45, r: s * 0.5, grow: s * 1.1, ci }); },
       text(x, y, s, str, col) { add({ k: 'text', x, y, vy: -s * 1.1, life: 1.2, max: 1.2, size: s * 0.62, str, col: col || '#fff4b0', hold: true }); },
+      // 요구사항 19.8 D6: 화려한 터짐 — 빛줄기(ray) · 색종이(conf) · 번쩍 원(bloom)
+      ray(x, y, s, ci, ang) { add({ k: 'ray', x, y, ang, life: 0.5, max: 0.5, len: s * (1.6 + Math.random() * 1.2), ci }); },
+      conf(x, y, s) { const a = Math.random() * TAU; const v = s * (2.5 + Math.random() * 3.5); add({ k: 'conf', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - s * 3, life: 0.9 + Math.random() * 0.4, max: 1.3, ci: Math.floor(Math.random() * 5), r: s * 0.09 }); },
+      bloom(x, y, s, ci, big) { add({ k: 'bloom', x, y, life: 0.28, max: 0.28, r: s * (big ? 1.6 : 0.9), ci }); },
       dust(x, y, s) { const a = Math.random() * Math.PI; add({ k: 'dust', x, y, vx: Math.cos(a) * s * 1.2, vy: -Math.sin(a) * s * 0.4, life: 0.5, max: 0.5, r: s * 0.16 }); },
       zz(x, y, s) { add({ k: 'text', x, y, vy: -s * 0.5, vx: s * 0.2, life: 1.4, max: 1.4, size: s * 0.32, str: 'z', col: '#d8dcf0' }); },
       update(dt, s) {
         for (let i = P.length - 1; i >= 0; i--) {
           const p = P[i]; p.life -= dt; if (p.life <= 0) { P.splice(i, 1); continue; }
           if (p.vx) p.x += p.vx * dt; if (p.vy) p.y += p.vy * dt;
-          if (p.k === 'drop') p.vy += s * 9 * dt; else if (p.k === 'star') { p.vy += s * 3 * dt; p.rot += dt * 6; } else if (p.k === 'text') p.vy *= 0.94;
+          if (p.k === 'drop' || p.k === 'conf') { p.vy += s * 9 * dt; if (p.k === 'conf') p.vx *= 0.97; } else if (p.k === 'star') { p.vy += s * 3 * dt; p.rot += dt * 6; } else if (p.k === 'text') p.vy *= 0.94;
         }
       },
-      draw(c) {
-        const A = AR(); for (let i = 0; i < P.length; i++) {
+      draw(c, s0) {
+        s0 = s0 || 32; const A = AR(); for (let i = 0; i < P.length; i++) {
           const p = P[i]; const f = p.life / p.max; c.globalAlpha = p.hold ? Math.min(1, f * 3) : Math.min(1, f * 2);
-          if (p.k === 'drop') { const C = A.COLORS[p.ci] || A.COLORS[0]; A.circle(c, p.x, p.y, p.r, C.main); A.circle(c, p.x - p.r * 0.3, p.y - p.r * 0.3, p.r * 0.4, C.rim); }
-          else if (p.k === 'star') star4(c, p.x, p.y, p.r * (0.6 + f * 0.6), '#ffffff', p.rot);
-          else if (p.k === 'ring') { const C = A.COLORS[p.ci] || A.COLORS[0]; const rr = p.r + p.grow * (1 - f); c.strokeStyle = C.main; c.lineWidth = Math.max(3, p.r * 0.5 * f); c.beginPath(); c.arc(p.x, p.y, rr, 0, TAU); c.stroke(); c.strokeStyle = '#ffffff'; c.lineWidth = Math.max(1.5, p.r * 0.2 * f); c.stroke(); }
-          else if (p.k === 'dust') A.circle(c, p.x, p.y, p.r * (1.4 - f * 0.4), 'rgba(220,224,240,.7)');
+          const q = Math.max(1, Math.round(s0 / 16) * 1); const sn = (v) => Math.round(v / q) * q;   // 젤리 그림 한 칸 = 칸 크기/16
+          if (p.k === 'drop') { const C = A.COLORS[p.ci] || A.COLORS[0]; const n = Math.max(2, Math.round(p.r * 2 / q)) * q; const x0 = sn(p.x - n / 2); const y0 = sn(p.y - n / 2); c.fillStyle = '#140c1c'; c.fillRect(x0 - q, y0 - q, n + 2 * q, n + 2 * q); c.fillStyle = C.main; c.fillRect(x0, y0, n, n); c.fillStyle = C.rim; c.fillRect(x0, y0, q, q); c.fillStyle = C.dark; c.fillRect(x0 + n - q, y0 + n - q, q, q); }
+          else if (p.k === 'star') pxStar(c, sn(p.x), sn(p.y), q, f > 0.5 ? 2 : 1, '#ffffff');
+          else if (p.k === 'ring') { const C = A.COLORS[p.ci] || A.COLORS[0]; const rr = p.r + p.grow * (1 - f); const w = f > 0.5 ? 2 : 1; const n = Math.max(10, Math.round(TAU * rr / (q * 1.6))); for (let k = 0; k < n; k++) { const an = k / n * TAU; const x = sn(p.x + Math.cos(an) * rr); const y = sn(p.y + Math.sin(an) * rr); c.fillStyle = k % 3 ? C.main : '#ffffff'; c.fillRect(x, y, q * w, q * w); } }
+          else if (p.k === 'ray') { const C = A.COLORS[p.ci] || A.COLORS[0]; const r0 = p.len * (1 - f) * 0.5; const r1 = r0 + p.len * (0.35 + 0.65 * (1 - f)); for (let d = r0; d < r1; d += q) { const x = sn(p.x + Math.cos(p.ang) * d); const y = sn(p.y + Math.sin(p.ang) * d); c.fillStyle = (d - r0) < (r1 - r0) * 0.4 ? '#ffffff' : C.light; c.fillRect(x, y, q * (f > 0.4 ? 2 : 1), q * (f > 0.4 ? 2 : 1)); } }
+          else if (p.k === 'conf') { const C = A.COLORS[p.ci] || A.COLORS[0]; const n = Math.max(1, Math.round(p.r * 2 / q)) * q; c.fillStyle = Math.floor((p.life * 12) % 2) ? C.main : C.light; c.fillRect(sn(p.x), sn(p.y), n, Math.floor((p.life * 10) % 2) ? n : q); }
+          else if (p.k === 'bloom') { const C = A.COLORS[p.ci] || A.COLORS[0]; const rr = p.r * (1.2 - f * 0.5); c.globalAlpha = f * 0.75; for (let yy = -rr; yy <= rr; yy += q) { const hw = Math.sqrt(Math.max(0, rr * rr - yy * yy)); c.fillStyle = Math.abs(yy) < rr * 0.5 ? '#ffffff' : C.light; c.fillRect(sn(p.x - hw), sn(p.y + yy), sn(hw * 2), q); } }
+          else if (p.k === 'dust') { const n = Math.max(1, Math.round(p.r * (1.4 - f * 0.4) * 2 / q)) * q; c.fillStyle = 'rgba(220,224,240,.75)'; c.fillRect(sn(p.x - n / 2), sn(p.y - n / 2), n, n); }
           else if (p.k === 'text') { c.font = `900 ${p.size}px "Fredoka", "Jua", sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = p.size * 0.26; c.strokeStyle = 'rgba(30,10,60,.95)'; c.strokeText(p.str, p.x, p.y); c.fillStyle = p.col; c.fillText(p.str, p.x, p.y); }
         }
         c.globalAlpha = 1;

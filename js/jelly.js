@@ -6,6 +6,7 @@
   'use strict';
   const ART = () => window.TWJellyArt;
   let A = null;
+  const OLDDEV = /OS 1[0-2]_/.test(navigator.userAgent);   // 옛 아이패드: 터짐 조각을 줄임 (요구사항 19.8 D6)
   const COLS = 6; const ROWS = 13;   // 0번 줄은 보이지 않는 줄
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const DX = [0, 1, 0, -1]; const DY = [-1, 0, 1, 0];   // 돌린 상태별 둘째 젤리 위치 (위·오른쪽·아래·왼쪽)
@@ -20,7 +21,7 @@
     squash: { amp: 0.9, k: 9, w: 26, dur: 0.45 },   // 내려앉을 때 납작 → 튀어 오름 (주된 눌림은 약 0.18초)
     move: { slide: 30, rot: 22, tilt: 0.22 },       // 조각이 옆으로 미끄러지고 돌아가는 빠르기, 옆으로 밀 때 기울기(라디안)
     pop: { dur: 0.42, drops: 7, stars: 1 },
-    fx: { perBoard: 120 },                          // 판마다 최대 파티클 (2판이면 240)
+    fx: { perBoard: OLDDEV ? 120 : 240 },                          // 판마다 최대 파티클 (2판이면 240)
     shake: { base: 2, per: 1.5, max: 10, dur: 0.32, garbage: 6 },   // 흔들림 px = min(base + 연쇄 × per, max)
     cut: { short: 0.6, long: 1.0 },                 // 연쇄 컷인 시간(2~3연쇄 / 4연쇄 이상)
     danger: 9,                                      // 이 줄 이상 쌓이면 위기(배경이 붉게 숨쉼)
@@ -398,11 +399,17 @@
       const s = L.s; const pp = b.parts;
       Object.keys(b.pops.set).forEach((k) => {
         const [x, y] = k.split(',').map(Number); const cel = b.grid[y][x];
-        if (cel) { const px = (x + 0.5) * s; const py = (y - 1 + 0.5) * s; if (cel.c < 0) { pp.dust(px, py, s); pp.dust(px, py, s); } else { for (let i = 0; i < TUNE.pop.drops; i++) pp.drop(px, py, s, cel.c); for (let i = 0; i < TUNE.pop.stars; i++) pp.star(px, py, s); } }
+        if (cel) { const px = (x + 0.5) * s; const py = (y - 1 + 0.5) * s; if (cel.c < 0) { pp.dust(px, py, s); pp.dust(px, py, s); } else { for (let i = 0; i < TUNE.pop.drops + (OLDDEV ? 0 : Math.min(4, b.chain || 1)); i++) pp.drop(px, py, s, cel.c); for (let i = 0; i < TUNE.pop.stars; i++) pp.star(px, py, s); } }
         b.grid[y][x] = null;
       });
       // 덩어리마다 빛 고리, 가장 큰 덩어리 위에 점수
-      let big = null; b.pops.groups.forEach((gr) => { let cx = 0; let cy = 0; gr.cells.forEach(([x, y]) => { cx += x; cy += y; }); cx = (cx / gr.cells.length + 0.5) * s; cy = (cy / gr.cells.length - 1 + 0.5) * s; pp.ring(cx, cy, s, gr.c); if (!big || gr.cells.length > big.n) big = { x: cx, y: cy, n: gr.cells.length }; });
+      let big = null; b.pops.groups.forEach((gr) => { let cx = 0; let cy = 0; gr.cells.forEach(([x, y]) => { cx += x; cy += y; }); cx = (cx / gr.cells.length + 0.5) * s; cy = (cy / gr.cells.length - 1 + 0.5) * s; pp.ring(cx, cy, s, gr.c);
+        // 요구사항 19.8 D6: 연쇄일수록 화려하게 — 번쩍 원, 2연쇄부터 빛줄기·큰 고리, 3연쇄부터 색종이
+        const ch = b.chain || 1; pp.bloom(cx, cy, s, gr.c, ch >= 3);
+        if (!OLDDEV && ch >= 2) { const nr = Math.min(16, 6 + ch * 2); for (let i = 0; i < nr; i++) pp.ray(cx, cy, s, gr.c, i / nr * Math.PI * 2 + Math.random() * 0.2); pp.ring(cx, cy, s * 1.6, gr.c); }
+        if (!OLDDEV && ch >= 3) for (let i = 0; i < Math.min(24, ch * 5); i++) pp.conf(cx, cy, s);
+        b.tint = { t: 0.18 + Math.min(4, ch) * 0.06, max: 0.18 + Math.min(4, ch) * 0.06, col: AR.COLORS[gr.c] ? AR.COLORS[gr.c].light : '#ffffff', a: Math.min(0.4, 0.12 + ch * 0.07) };
+        if (!big || gr.cells.length > big.n) big = { x: cx, y: cy, n: gr.cells.length }; });
       if (big) pp.text(big.x, big.y - s * 0.4, s, `+${b.pops.sc.toLocaleString()}`);
       if (b.pops.bombAt.length) {
         b.pops.bombAt.forEach(([x, y]) => { const px = (x + 0.5) * s; const py = (y - 1 + 0.5) * s; for (let i = 0; i < 3; i++) pp.ring(px, py, s * (1 + i * 0.6), 3); for (let i = 0; i < 6; i++) pp.star(px, py, s); });
@@ -610,7 +617,7 @@
       if (b.faceFade < 1) b.faceFade = Math.min(1, b.faceFade + dt * 5);
       let garb = null;
       for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const cl = b.grid[y][x]; if (!cl) continue; if (cl.lt != null && cl.lt < TUNE.squash.dur) cl.lt += dt; if (cl.c === -1 && y >= 1 && !garb) garb = [x, y]; }
-      b.parts.update(dt, L.s);
+      b.parts.update(dt, L.s); if (b.tint && b.tint.t > 0) b.tint.t -= dt;
       b.zT -= dt; if (b.zT <= 0) { b.zT = 1.6 + Math.random() * 2; if (garb && !TUNE.lite) b.parts.zz((garb[0] + 0.7) * L.s, (garb[1] - 1 + 0.2) * L.s, L.s); }
       const ck = b.cur;
       if (ck) {
@@ -668,7 +675,12 @@
       const fcol = b.side ? ['#d8f0ff', '#4a9aff'] : ['#ffe0e6', '#ff6a8a'];
       const fg = c.createLinearGradient(0, -4, 0, bh + 4); fg.addColorStop(0, fcol[0]); fg.addColorStop(1, fcol[1]); c.strokeStyle = danger ? `rgba(255,60,90,${0.7 + Math.sin(t * 6) * 0.3})` : fg; c.lineWidth = Math.max(3, s * (danger ? 0.18 : 0.12)); c.stroke();
       c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1; rrect(c, 0, 0, bw, bh, 9); c.stroke();
-      c.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 1; x < COLS; x++) for (let y = 1; y < 12; y++) { c.beginPath(); c.arc(x * s, y * s, Math.max(1, s * 0.035), 0, Math.PI * 2); c.fill(); }
+      const wimg = AR.wallImg && AR.wallImg(theme);
+      if (wimg) {   // 요구사항 19.8 D3: 스테이지마다 다른 도트 무늬 벽 (한 칸에 무늬 하나, 픽셀 크게)
+        const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false; c.save(); c.beginPath(); c.rect(0, 0, bw, bh); c.clip();
+        const ts = s; for (let y = 0; y < bh; y += ts) for (let x = 0; x < bw; x += ts) c.drawImage(wimg, x, y, ts, ts);
+        c.fillStyle = 'rgba(8,4,20,.28)'; c.fillRect(0, 0, bw, bh); c.restore(); c.imageSmoothingEnabled = sm;
+      } else { c.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 1; x < COLS; x++) for (let y = 1; y < 12; y++) { c.beginPath(); c.arc(x * s, y * s, Math.max(1, s * 0.035), 0, Math.PI * 2); c.fill(); } }
       const ig = c.createLinearGradient(0, 0, 0, s * 0.9); ig.addColorStop(0, 'rgba(0,0,0,.4)'); ig.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = ig; c.fillRect(0, 0, bw, s * 0.9);
       if (danger) { const dg = c.createLinearGradient(0, 0, 0, s * 2.4); dg.addColorStop(0, `rgba(255,40,70,${0.45 + Math.sin(t * 6) * 0.25})`); dg.addColorStop(1, 'rgba(255,40,70,0)'); c.fillStyle = dg; c.fillRect(0, 0, bw, s * 2.4); }
       // 죽는 자리 표시 (3번째 줄 꼭대기) — 위기 땐 깜빡
@@ -704,9 +716,10 @@
           c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = Math.max(1.5, s * 0.06); c.beginPath(); c.arc(mx, my, s * 0.52, 0, Math.PI * 2); c.stroke();
         }
       }
+      if (b.tint && b.tint.t > 0) { c.save(); c.globalAlpha = b.tint.a * b.tint.t / b.tint.max; c.fillStyle = b.tint.col; c.fillRect(0, 0, bw, bh); c.restore(); }   // 터질 때 판이 그 색으로 번쩍
       c.restore();
       // 파티클(판 밖으로 튀어도 보이게) · 연쇄 컷인 · 1연쇄 외침
-      b.parts.draw(c);
+      b.parts.draw(c, s);
       if (b.cut) FX.drawCut(c, b.cut, bw, s, t);
       if (b.shout && !b.quiz && !b.cut) { const k = Math.min(1, b.shout.t * 6); const a = b.shout.t > 0.6 ? 1 - (b.shout.t - 0.6) / 0.3 : 1; c.save(); c.globalAlpha = Math.max(0, a); c.translate(bw / 2, (b.quiz ? s * 9 : s * 4.6) - b.shout.t * s * 0.8); c.scale(0.5 + k * 0.6, 0.5 + k * 0.6); c.fillStyle = 'rgba(30,10,60,.55)'; rrect(c, -s * 1.3, -s * 0.75, s * 2.6, s * 1.15, s * 0.5); c.fill(); c.font = `900 ${s * 1.05}px "Jua", "Fredoka", sans-serif`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = s * 0.16; c.strokeStyle = '#2a1050'; c.textBaseline = 'alphabetic'; c.strokeText('팡!', 0, s * 0.12); c.fillStyle = '#ffe35a'; c.fillText('팡!', 0, s * 0.12); c.restore(); }
       // 방해 젤리 예고 (판 위, 통통 튐)
@@ -792,7 +805,7 @@
     let padSig = '';
     function render() {
       if (bg) bg.draw(c, t, TUNE.lite); else c.clearRect(0, 0, L.W, L.H);
-      boards.forEach(drawBoard); drawCenter(); drawOrbs(); gparts.draw(c);
+      boards.forEach(drawBoard); drawCenter(); drawOrbs(); gparts.draw(c, L.s);
       const sig = boards.map((b) => (b.gauge >= TUNE.gauge.max ? 1 : 0)).join('');
       if (sig !== padSig) { padSig = sig; boards.forEach((b, i) => { const btn = $(`#jlPad${i} .jl-sp`); if (btn) btn.classList.toggle('ready', b.gauge >= TUNE.gauge.max); }); }
     }
