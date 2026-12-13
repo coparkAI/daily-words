@@ -426,7 +426,7 @@
     function spawn(type, d, opts) {
       const D = AR.MON[type]; const o = opts || {};
       // 2026-11-29: 보스 체력 1.8배 / 2026-12-12: 적 체력 +50% (요구사항 16.2 U6) — 첫 웨이브 +20%에서 4웨이브부터 +50%로 올라감 (뒤쪽 맵 초반이 막히지 않게), 보스는 +40% (스턴이 더해져서 +50%는 마왕 맵이 못 깨짐)
-      const hpUp = tt && D.boss && window.__tdBossX ? window.__tdBossX : tt && window.__tdHpX ? window.__tdHpX : D.boss ? 1.4 : 1.2 + 0.1 * Math.min(3, wave - 1);
+      const hpUp = tt && D.boss && window.__tdBossX ? window.__tdBossX : tt && window.__tdHpX ? window.__tdHpX : D.boss ? 1.4 : 1.2 + 0.1 * Math.min(4, wave - 1);   // 2026-12-12 사용자 "적 에너지 좀만 더": 일반 1웨이브 +20% → 5웨이브부터 +60% (초반을 올리면 용암 맵 2웨이브가 막힘). 보스는 +40% 그대로(스턴 6초로 이미 빠듯, +55%는 마왕 못 이김)
       const hpMul = (D.boss ? DF.hp * 1.8 : (1 + 0.15 * (wave - 1)) * MAPMULT * DF.hp) * hpUp;
       const hp = Math.round((o.hp || D.hp) * hpMul);
       const m = { id: ++mid, type, hp, max: hp, d: d || 0, x: -20, y: 0, slowT: 0, slowF: 0, stunT: 0, burnT: 0, burnD: 0, flash: 0, seed: Math.random(), fx: 1, abil: 3, shield: 0, hidden: 0, stompT: 0 };
@@ -472,7 +472,7 @@
       banner(n ? `💫 쿵! 탑 ${n}개가 기절했어요` : '💫 쿵!', 'bad', 1100);
     }
     function bossAbility(m, dt) {
-      if (!m.hidden) { m.stunCd = (m.stunCd == null ? 5 : m.stunCd) - dt; if (m.stunCd <= 0) { m.stunCd = 8; bossStun(m); } }
+      if (!m.hidden) { m.stunCd = (m.stunCd == null ? 4 : m.stunCd) - dt; if (m.stunCd <= 0) { m.stunCd = 6; bossStun(m); } }   // 2026-12-12 사용자 "스턴 더 자주": 8초 → 6초
       m.abil -= dt; if (m.stompT > 0) m.stompT -= dt; if (m.shield > 0) m.shield -= dt; if (m.hidden > 0) { m.hidden -= dt; if (m.hidden <= 0) m.hidden = 0; }
       if (m.abil > 0) return;
       switch (m.type) {
