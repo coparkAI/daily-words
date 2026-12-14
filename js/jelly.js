@@ -19,6 +19,7 @@
     cpu: { sk: [0.25, 0.42, 0.58, 0.72, 0.85, 0.95], delay: [0.36, 0.28, 0.21, 0.16, 0.12, 0.09], acc: [0.4, 0.5, 0.6, 0.7, 0.8, 0.9] },
     quizSec: 3,
     squash: { amp: 0.9, k: 9, w: 26, dur: 0.45 },   // 내려앉을 때 납작 → 튀어 오름 (주된 눌림은 약 0.18초)
+    spring: { kick: 0.95, k: 620, damp: 15, link: 260, max: 1.1 },   // 요구사항 28 P2: 젤리 스프링(눌림 값). 내려앉으면 kick, 같은 색 이웃끼리 link 로 출렁임이 번짐
     move: { slide: 30, rot: 22, tilt: 0.22 },       // 조각이 옆으로 미끄러지고 돌아가는 빠르기, 옆으로 밀 때 기울기(라디안)
     pop: { dur: 0.42, drops: 7, stars: 1 },
     fx: { perBoard: OLDDEV ? 120 : 240 },                          // 판마다 최대 파티클 (2판이면 240)
@@ -328,6 +329,17 @@
     }
     const fallInt = (b) => Math.max(TUNE.fall.min, baseFall / speedUp / (b && b.hasteT > 0 ? TUNE.sp.hasteMul : 1));
     const ANG = [-Math.PI / 2, 0, Math.PI / 2, Math.PI];   // 돌린 상태별 둘째 젤리 방향(그리기용)
+    // 요구사항 28 P2: 젤리 스프링 — 눌림 sq(+ 납작, - 길쭉)와 속도 sv. 같은 색 이웃(위아래·양옆)과 이어져 출렁임이 번짐. 옛 아이패드는 이웃 번짐 없음
+    function springStep(b, dt) {
+      const P = TUNE.spring; const n = dt > 1 / 45 ? 3 : 2; const h = dt / n; const g = b.grid;
+      for (let it = 0; it < n; it++) for (let y = 1; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+        const cl = g[y][x]; if (!cl || (cl.sq == null && cl.sv == null)) continue; let sq = cl.sq || 0; const sv = cl.sv || 0;
+        let a = -P.k * sq - P.damp * sv;
+        if (!OLDDEV && cl.c >= 0) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const q = g[y + dy] && g[y + dy][x + dx]; if (q && q.c === cl.c) a += P.link * ((q.sq || 0) - sq); });
+        cl.sv = sv + a * h; sq += cl.sv * h; cl.sq = Math.max(-P.max * 0.6, Math.min(P.max, sq));
+        if (Math.abs(cl.sq) < 0.002 && Math.abs(cl.sv) < 0.02) { cl.sq = 0; cl.sv = 0; }
+      }
+    }
     const sqv = (lt) => (lt == null || lt >= TUNE.squash.dur ? 0 : TUNE.squash.amp * Math.exp(-TUNE.squash.k * lt) * Math.cos(TUNE.squash.w * lt));
     function act(b, a) {
       if (b.state !== 'fall' || !b.cur || paused || over || frozen) return false;
@@ -616,7 +628,8 @@
       if (b.face !== b.faceShown) { b.facePrev = b.faceShown; b.faceShown = b.face; b.faceFade = 0; }
       if (b.faceFade < 1) b.faceFade = Math.min(1, b.faceFade + dt * 5);
       let garb = null;
-      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const cl = b.grid[y][x]; if (!cl) continue; if (cl.lt != null && cl.lt < TUNE.squash.dur) cl.lt += dt; if (cl.c === -1 && y >= 1 && !garb) garb = [x, y]; }
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const cl = b.grid[y][x]; if (!cl) continue; if (cl.lt === 0) { cl.sq = TUNE.spring.kick; cl.sv = 0; } if (cl.lt != null && cl.lt < TUNE.squash.dur) cl.lt += dt; if (cl.c === -1 && y >= 1 && !garb) garb = [x, y]; }
+      springStep(b, dt);
       b.parts.update(dt, L.s); if (b.tint && b.tint.t > 0) b.tint.t -= dt;
       b.zT -= dt; if (b.zT <= 0) { b.zT = 1.6 + Math.random() * 2; if (garb && !TUNE.lite) b.parts.zz((garb[0] + 0.7) * L.s, (garb[1] - 1 + 0.2) * L.s, L.s); }
       const ck = b.cur;
@@ -694,7 +707,7 @@
       if (b.state !== 'settle') for (let y = 1; y < ROWS; y++) for (let x = 0; x < COLS; x++) { const cl = b.grid[y][x]; if (!cl || cl.c < 0 || popping(x, y)) continue; const px = (x + 0.5) * s; const py = (y - 1 + 0.5) * s; const wb = t * 3 + x + y; if (x + 1 < COLS && b.grid[y][x + 1] && b.grid[y][x + 1].c === cl.c && !popping(x + 1, y)) AR.drawBridge(c, px, py, px + s, py, s, cl.c, wb); if (y + 1 < ROWS && b.grid[y + 1][x] && b.grid[y + 1][x].c === cl.c && !popping(x, y + 1)) AR.drawBridge(c, px, py, px, py + s, s, cl.c, wb + 1); }
       for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
         const cl = b.grid[y][x]; if (!cl) continue; const yy = vy(y, x); const px = (x + 0.5) * s; const py = (yy - 1 + 0.5) * s;
-        const pp = popping(x, y) ? b.pops.p : 0; const fl = pp > 0 && pp < 0.5 && Math.floor(pp * 14) % 2 === 0; const sq = sqv(cl.lt);
+        const pp = popping(x, y) ? b.pops.p : 0; const fl = pp > 0 && pp < 0.5 && Math.floor(pp * 14) % 2 === 0; const sq = cl.sq != null ? cl.sq : sqv(cl.lt);
         if (cl.sp === 'rainbow') AR.drawJelly(c, px, py, s, 0, { sp: 'rainbow', t, squash: sq, look: Math.sin(t * 0.7 + x + y), wob: t * 2.4 + x });
         else if (cl.c < 0) AR.drawGarbage(c, px, py, s, { pop: pp > 0.5 ? (pp - 0.5) * 2 : 0, squash: sq });
         else AR.drawJelly(c, px, py, s, cl.c, { sp: cl.sp, t, squash: sq, pop: pp > 0.5 ? (pp - 0.5) * 2 : 0, flash: fl, mood: pp > 0 ? 'pop' : mood, look: Math.sin(t * 0.7 + x + y), blink: ((t * 0.9 + x * 1.7 + y * 2.3) % 4.2) < 0.13, wob: t * 2.4 + x + y * 0.7 });

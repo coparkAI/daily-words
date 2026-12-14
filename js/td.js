@@ -12,7 +12,7 @@
   // 조각 색: 괴물 몸 색 (그림 td-art.js 와 같은 색)
   const MCOL = { splitter: '#b05ad8', kingslime: '#4ad86a', runner: '#8a8aa0', imp: '#ff6a2a', tank: '#6a6a7a', healer: '#3a8a5a', knight: '#a8b0c8', scorpion: '#c0602a', giant: '#7aa8d8', dragon: '#d0302a', demon: '#5a2a8a' };
   // 작은 스프링: 반암시적 오일러, 큰 dt 는 잘게 나눠 (2배속에서도 튀지 않게)
-  function spring(o, key, vkey, k, d, dt) { const n = Math.ceil(dt / 0.016); const h = dt / n; for (let i = 0; i < n; i++) { o[vkey] += (-k * o[key] - d * o[vkey]) * h; o[key] += o[vkey] * h; } }
+  function spring(o, key, vkey, k, d, dt) { if (!(o[key] === o[key] && o[key])) o[key] = 0; if (!(o[vkey] === o[vkey] && o[vkey])) o[vkey] = 0; /* 2026-12-14: 처음 값이 없으면 NaN 이 되어 밀려남이 안 보이던 문제 */ const n = Math.ceil(dt / 0.016); const h = dt / n; for (let i = 0; i < n; i++) { o[vkey] += (-k * o[key] - d * o[vkey]) * h; o[key] += o[vkey] * h; } }
 
   // ---------- 효과음 ----------
   let actx = null;
@@ -445,7 +445,7 @@
       if (D.armor && !ignoreArmor) d = Math.max(dmg * 0.25, dmg - D.armor);
       m.hp -= d; m.flash = 0.07;
       const kk = Math.min(1, d / m.max * 2.5 + 0.12);   // V77: 맞으면 찌그러지고 그림만 살짝 밀림 (길 위 자리는 그대로)
-      if (d >= 3) { if (!RM) { m.sqV = (m.sqV || 0) + 5 * kk; m.kbV = (m.kbV || 0) + 55 * kk; } SND.hitS(kk); }
+      if (d >= 3) { if (!RM) { const k2 = Math.max(0.45, kk); m.sqV = Math.min(12, (m.sqV || 0) + 9 * k2); m.kbV = Math.min(220, (m.kbV || 0) + 170 * k2); /* 요구사항 28 P3: 작은 타격도 보이게(그림만) */ } SND.hitS(kk); }
       if (src === 'crit') pops.push({ x: m.x, y: m.y - 22, txt: `${Math.round(d)}!`, life: 0.7, crit: true });
       if (m.hp <= 0) kill(m);
     }
@@ -524,7 +524,7 @@
       const n = s.count || 1;
       for (let k = 0; k < n; k++) {
         const sh = { k: s.shot, x: sx, y: sy, tg, tx: tg.x, ty: tg.y, spd: s.spd, tw, t: 0, ang: tw.ang + (k ? 0.5 : 0), hitIds: [] };
-        if (s.shot === 'ball' || s.shot === 'shell') { const d = Math.hypot(tg.x - sx, tg.y - sy); sh.life = d / s.spd; sh.sx = sx; sh.sy = sy; sh.arc = d * 0.3; }
+        if (s.shot === 'ball' || s.shot === 'shell') { const d = Math.hypot(tg.x - sx, tg.y - sy); sh.life = d / s.spd; sh.sx = sx; sh.sy = sy; sh.arc = d * 0.45 + 8; } /* 요구사항 28 P4: 더 높은 포물선(시간·명중 그대로) */
         if (s.shot === 'spear') { sh.vx = Math.cos(tw.ang) * s.spd; sh.vy = Math.sin(tw.ang) * s.spd; sh.life = (s.range + 30) / s.spd; }
         shots.push(sh);
       }
@@ -564,9 +564,9 @@
         const sp = D.spd * (1 - m.slowF) * (m.hidden ? 1.6 : 1);
         if (!stop) m.d += sp * dt;
         const ox = m.x; const oy = m.y;
-        const p = AR.posAt(L, m.d); if (p.dx) m.fx = p.dx; m.x = p.x; m.y = p.y;
+        const p = AR.posAt(L, m.d); if (p.dx) m.fx = p.dx; m.x = p.x; m.y = p.y; m.fxs = m.fxs == null ? (m.fx || 1) : m.fxs + ((m.fx || 1) - m.fxs) * Math.min(1, dt * 9); /* 요구사항 28 P5: 방향을 부드럽게 */
         const mvx = m.x - ox; const mvy = m.y - oy; const md = Math.hypot(mvx, mvy); if (md > 0.01) { m.ux = mvx / md; m.uy = mvy / md; }
-        if (m.sqV || m.sq) spring(m, 'sq', 'sqV', 260, 12, dt); if (m.kbV || m.kb) spring(m, 'kb', 'kbV', 200, 16, dt);
+        if (m.sqV || m.sq) spring(m, 'sq', 'sqV', 260, 12, dt); if (m.kbV || m.kb) spring(m, 'kb', 'kbV', 120, 15, dt);
         if (m.d >= L.len) {
           m.dead = true; lives -= D.lives; leaked += D.lives; castleHit = 0.5; SND.leak(); castleChip();
           if (D.boss) { boss = null; $('#tdBoss').classList.remove('show'); bgm.play(map.song); }
@@ -630,10 +630,16 @@
       c.save(); c.translate(tw.x, tw.y + 4 - dr); c.scale(1 + sq, 1 - sq); c.translate(-tw.x, -tw.y - 4); AR.drawTower(c, tw, t); c.restore();
     }
     function drawMon(m) {
-      const sq = clamp(m.sq || 0, -0.35, 0.35); const kb = clamp(m.kb || 0, -6, 6); const fly = AR.MON[m.type].fly;
-      const wob = fly || RM || m.hidden ? 0 : Math.sin(t * 9 + m.seed * 7) * 0.045;
-      if (!sq && !kb && !wob) { AR.drawMonster(c, m, t, map); return; }
-      c.save(); c.translate(m.x - (m.ux || 1) * kb, m.y - (m.uy || 0) * kb); c.rotate(wob); c.scale(1 + sq, 1 - sq); c.translate(-m.x, -m.y); AR.drawMonster(c, m, t, map); c.restore();
+      const sq = clamp(m.sq || 0, -0.35, 0.35); const kb = clamp(m.kb || 0, -9, 9); const fly = AR.MON[m.type].fly;
+      const walk = !(fly || RM || m.hidden || m.stunT > 0); const ph = t * 9 + m.seed * 7;
+      const wob = walk ? Math.sin(ph) * 0.05 : 0;
+      // 요구사항 28 P5: 걸음마다 통통(발 디딜 때 살짝 눌림), 방향 바꿀 때 몸을 가로로 줄였다 펴며 돌아섬
+      const hop = walk ? Math.abs(Math.sin(ph)) * Math.min(3, AR.MON[m.type].r * 0.18) : 0; const step = walk ? Math.max(0, 0.06 - Math.abs(Math.sin(ph)) * 0.12) : 0;
+      const turn = m.fxs != null ? clamp(Math.abs(m.fxs), 0.2, 1) : 1;
+      if (!sq && !kb && !wob && !hop && turn === 1) { AR.drawMonster(c, m, t, map); return; }
+      const fx0 = m.fx; if (m.fxs != null) m.fx = m.fxs < 0 ? -1 : 1;
+      c.save(); c.translate(m.x - (m.ux || 1) * kb, m.y - (m.uy || 0) * kb - hop); c.rotate(wob); c.scale((1 + sq + step) * turn, 1 - sq - step); c.translate(-m.x, -m.y); AR.drawMonster(c, m, t, map); c.restore();
+      m.fx = fx0;
     }
 
     // ----- 그리기 -----

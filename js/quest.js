@@ -259,7 +259,7 @@
     const weap = weaponOf(S, player); let lastStar = -9;
     let booms = []; let shots = []; let parts = []; let popups = []; let quiz = null; let combo = 0; let comboT = 0;
     const ents = lv.ents.map((e) => ({ ...e, alive: true, hp: e.t === 'enemy' ? (e.beh === 'shoot' ? 2 : 1) : 0, vx: -18, vy: 0, shootT: 1 + hash(e.id + 3) * 2, open: false }));
-    if (qt) window.__qents = ents;   // 확인용(?qtest): 무기 세기 비교 (요구사항 15.4 Q6)
+    if (qt) { window.__qents = ents; window.__qp = p; window.__qe = () => energy; }   // 확인용(?qtest): 무기 세기 비교 (요구사항 15.4 Q6)
     function sizeEnemy(e) { const sz = AR.ESIZE[e.kind] || [12, 12]; e.w = sz[0]; e.h = sz[1]; e.baseY = e.y; }
     ents.forEach((e) => { if (e.t !== 'enemy') return; e.kind = e.fish ? 'lavafish' : st.enemies[e.beh]; if (e.fish && st.pit !== 'lava') e.alive = false; sizeEnemy(e); });
     let boss = null; let bossOn = false; let camLock = null; let cleared = false;
@@ -313,10 +313,10 @@
     function jumpDown() {
       if (paused || over || quiz || cleared) return;
       if (p.onGround || p.coyote > 0) {
-        p.vy = -245; p.onGround = false; p.coyote = 0; p.air = 1; p.holding = true; p.holdT = 0; SND.jump();
+        p.vy = -245; p.onGround = false; p.coyote = 0; p.air = 1; p.holding = true; p.holdT = 0; SND.jump(); p.sq = -0.2; p.sqV = 0;
         burst(p.x, p.y, 5, ['#e8e0d0', '#c9bda8'], 40, 0.35, 60);
       } else if (p.air > 0) {
-        p.air--; p.vy = -225; p.holding = true; p.holdT = 0.06; SND.djump();
+        p.air--; p.vy = -225; p.holding = true; p.holdT = 0.06; SND.djump(); p.sq = -0.16; p.sqV = 0;
         glowBurst(p.x, p.y - 6, 12, [p.accent2, '#ffffff', '#7fe3ff'], 70, 0.35);
       }
     }
@@ -374,7 +374,7 @@
       // 2026-11-28 사용자 요청: 적·보스 공격에 맞으면 에너지가 줄고, 에너지가 바닥나면 ❤️ 하나를 잃는다
       p.inv = 1.4; p.hurt = 0.35; p.vy = -150; combo = 0;
       SND.hurt(); doShake(4); freeze = 0.08; flash('rgba(255,40,60,.45)');
-      const dmg = bossOn ? 30 : 25;
+      const dmg = bossOn ? 40 : 35;   // 2026-12-14 사용자 요청(더 어렵게): 25/30 → 35/40
       energy -= dmg; popup(p.x, p.y - 26, `-${dmg}`, '#ff6a7a');
       if (energy <= 0) loseHeart('💔 에너지가 바닥났어요!');
     }
@@ -443,7 +443,7 @@
       if (kind === 'fire') { p.power = 'fire'; p.powerT = 20; return '🔥 불꽃 부메랑!'; }
       if (kind === 'shield') { p.shield = true; SND.shield(); return '🛡 방어막!'; }
       if (kind === 'board') { p.board = 25; return '🛹 스케이트보드!'; }
-      energy = 100; hearts = Math.min(3, hearts + 1); return '🍗 잔치! 에너지 가득 + ❤️';
+      energy = Math.min(100, energy + 70); hearts = Math.min(3, hearts + 1); return '🍗 잔치! 에너지 +70 + ❤️';   // 2026-12-14: 가득 → +70, 과일 +20 → +12
     }
 
     // ----- 보스 -----
@@ -691,16 +691,21 @@
         let land = null; const gt = groundTop(p.x);
         if (gt != null && p.y <= gt + 1 && ny >= gt) land = gt;
         lv.plats.forEach((pl) => { if (p.x + 4 > pl.x && p.x - 4 < pl.x + pl.w && p.y <= pl.y + 1 && ny >= pl.y) land = land == null ? pl.y : Math.min(land, pl.y); });
-        if (land != null) { p.y = land; p.vy = 0; p.onGround = true; p.air = 1; if (!was) { SND.land(); burst(p.x, p.y, 4, ['#e8e0d0'], 30, 0.25, 50); } }
+        if (land != null) { const fallV = p.vy; p.y = land; p.vy = 0; p.onGround = true; p.air = 1; if (!was) { SND.land(); burst(p.x, p.y, fallV > 250 ? 8 : 4, ['#e8e0d0'], fallV > 250 ? 45 : 30, 0.25, 50); p.sq = Math.min(0.34, 0.1 + fallV / 420 * 0.26); p.sqV = 0; } }
         else p.y = ny;
       } else p.y = ny;
       p.coyote = p.onGround ? 0.08 : p.coyote - dt;
+      // 요구사항 28 P6: 점프·착지 말랑 — 스프링(sq: + 납작, - 길쭉). 공중에서는 빠를수록 세로로 조금 늘어남
+      if (p.sq || p.sqV) { for (let i = 0, n = Math.ceil(dt / 0.012), h = dt / n; i < n; i++) { p.sqV += (-170 * p.sq - 9 * p.sqV) * h; p.sq += p.sqV * h; } if (Math.abs(p.sq) < 0.003 && Math.abs(p.sqV) < 0.05) { p.sq = 0; p.sqV = 0; } }
       p.anim += dt * (p.pushing ? 7 : 14) * (spd > 0 ? 1 : 0);
       if (p.onGround && spd > 0 && Math.random() < dt * 10) parts.push({ x: p.x - 5, y: p.y, vx: -20, vy: -10, life: 0.3, max: 0.3, col: '#d8cfc0', g: 0, s: 1 });
       if (p.board > 0 && p.onGround && Math.random() < dt * 30) parts.push({ x: p.x - 7, y: p.y - 1, vx: -60, vy: -5, life: 0.25, max: 0.25, col: '#ffe35a', g: 0, s: 1, glow: true });
       if (p.y > H + 40 && !over) fallPit();
       if (bossOn) camX += (camLock - camX) * Math.min(1, dt * 3);
-      else camX = Math.max(0, p.x - 92);
+      else {   // 요구사항 28 P7: 부드러운 카메라 — 살짝 늦게 따라가되 평소 자리는 그대로(속도/6 만큼 앞을 겨냥), 빨라지면(보드) 앞을 더 보여 줌
+        const want = Math.max(0, p.x - 92 + spd / 6 + Math.max(0, spd - D.speed) * 0.6);
+        camX = t < 0.05 ? want : camX + (want - camX) * Math.min(1, dt * 6);
+      }
       if (!bossOn && p.x > lv.L - 30) startBoss();
       const pc = p.y - 10 - (p.board ? 3 : 0);   // 주인공 가운데 높이 (기존 모험가 12×19)
       // 별·물풍선 (요구사항 15.4 Q3·Q4): 별은 맞으면 사라짐, 물풍선은 닿으면 터져 둘레를 맞힘
@@ -758,7 +763,7 @@
         if (!e.alive) return;
         if (e.x < camX - 60 || e.x > camX + W + 80) return;
         if (e.t === 'coin') { if (Math.abs(e.x - p.x) < 8 && Math.abs(e.y - pc) < 13) { e.alive = false; addScore(10); SND.coin(); glowBurst(e.x, e.y, 5, ['#ffe35a', '#fff'], 40, 0.3); } return; }
-        if (e.t === 'fruit') { if (Math.abs(e.x - p.x) < 9 && Math.abs(e.y - pc) < 14) { e.alive = false; energy = Math.min(100, energy + 20); addScore(20, e.x, e.y - 6, '#7dffb0'); SND.fruit(); burst(e.x, e.y, 8, ['#ff4a5a', '#ffe35a', '#7dffb0'], 60, 0.4); } return; }
+        if (e.t === 'fruit') { if (Math.abs(e.x - p.x) < 9 && Math.abs(e.y - pc) < 14) { e.alive = false; energy = Math.min(100, energy + 12); addScore(20, e.x, e.y - 6, '#7dffb0'); SND.fruit(); burst(e.x, e.y, 8, ['#ff4a5a', '#ffe35a', '#7dffb0'], 60, 0.4); } return; }
         if (e.t === 'chest') { if (!e.open && Math.abs(e.x - p.x) < 11 && p.y > e.y - 14) openChest(e); return; }
         if (e.t === 'flag') { if (!e.up && p.x > e.x) { e.up = true; checkpoint = { x: e.x + 4 }; SND.flag(); glowBurst(e.x + 6, e.y - 30, 16, [p.accent2, '#fff', '#ffe35a'], 70, 0.6); banner('🚩 체크포인트!', 'good', 1000); } return; }
         if (e.t !== 'enemy') return;
@@ -774,7 +779,7 @@
         }
         const eb = { x: e.x - e.w / 2 + 1, y: e.y - e.h + 1, w: e.w - 2, h: e.h - 2 };
         if (overlap(pbox, eb)) {
-          if (p.vy > 40 && p.y - 5 < e.y - e.h * 0.45 && !e.fish) { p.vy = -210; p.air = 1; combo++; comboT = 1.5; killEnemy(e, true); }
+          if (p.vy > 40 && p.y - 5 < e.y - e.h * 0.45 && !e.fish) { p.sq = 0.2; p.sqV = -6; p.vy = -210; p.air = 1; combo++; comboT = 1.5; killEnemy(e, true); }
           else hurt();
         }
       });
@@ -829,7 +834,9 @@
         else BD.draw(c, boss, bx, by, t, col, boss.ph);
       }
       shots.forEach(drawShot);
-      c.save(); c.translate(-camX, 0); AR.drawHero(c, p, t); c.restore();
+      c.save(); c.translate(-camX, 0);
+      { const sq = Math.max(-0.28, Math.min(0.34, (p.sq || 0) + (p.onGround ? 0 : -Math.min(0.1, Math.abs(p.vy) / 2400)))); if (sq) { c.translate(p.x, p.y); c.scale(1 + sq * 0.8, 1 - sq); c.translate(-p.x, -p.y); } }   // 요구사항 28 P6
+      AR.drawHero(c, p, t); c.restore();
       booms.forEach(drawBoom);
       parts.forEach((q) => {
         const a = clamp(q.life / q.max, 0, 1);
