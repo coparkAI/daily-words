@@ -1154,10 +1154,28 @@
                 <td><div class="en">${mode === 'hideWord' ? blankOut(w.example, w.word) : highlight(w.example, w.word)}</div><div class="ko">${esc(w.exampleKo)}</div></td>
               </tr>`).join('')}</tbody>
           </table>
-          <div class="trace-lines">${words.map((w) => `<div class="trace-row"><span class="lbl">${mode === 'hideWord' ? '' : esc(w.word)}</span><span class="lines"></span></div>`).join('')}</div>
+          <div class="trace-lines one">${words.map((w) => `<div class="trace-row"><span class="lbl">${mode === 'hideWord' ? '' : esc(w.word)}</span><span class="lines"></span></div>`).join('')}</div>
           <div class="foot">쌍둥이의 하루 영단어</div>
         </section>`;
+      fitDaySheet();
     };
+    // 2026-12-18 사용자: "쓰는 부분을 한 줄씩 해서 좀 많이 쓰도록, 한 장을 넘지 않게" — 단어마다 가로 한 줄 전체 4선.
+    // 줄 높이는 남는 자리를 채우도록 크게 잡고(최대 14mm), A4 한 장(297mm)을 넘으면 0.5mm 씩 줄임(최소 7mm)
+    function fitDaySheet() {
+      const sh = $('#sheets .sheet'); if (!sh) return;
+      const mm = sh.offsetWidth / 210; const limit = 297 * mm - 3 * mm;   // 인쇄할 때 넓이 210mm 기준, 3mm 여유
+      // 표가 길어 쓰기 줄이 8.5mm 보다 작아지면 표 글씨를 한 단계씩 줄임(tight → tight2), 마지막 단계에서만 6.5mm 까지 내려감
+      const steps = ['', 'tight', 'tight2'];
+      sh.classList.remove('tight', 'tight2');
+      for (let k = 0; k < steps.length; k++) {
+        if (steps[k]) sh.classList.add(steps[k]);
+        const min = k === steps.length - 1 ? 6.5 : 8.5;
+        let h = 14; sh.style.setProperty('--tr', h + 'mm');
+        while (sh.scrollHeight > limit && h > min) { h -= 0.5; sh.style.setProperty('--tr', h + 'mm'); }
+        if (sh.scrollHeight <= limit) break;
+        if (steps[k]) sh.classList.remove(steps[k]);
+      }
+    }
     app.innerHTML = `
       <div class="topbar no-print">
         <button class="close-x" onclick="history.back()" aria-label="뒤로">◀</button>
@@ -1173,6 +1191,8 @@
     $$('input[name=mode]').forEach((r) => (r.onchange = () => { mode = r.value; draw(); }));
     keyHandler = null;
     draw();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitDaySheet);   // 글꼴이 늦게 오면 다시 맞춤
+    window.onbeforeprint = fitDaySheet;
   }
 
   // =========================================================

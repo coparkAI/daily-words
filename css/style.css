@@ -444,6 +444,19 @@ body[data-level="high"] .sheet-head h3 { font-weight: 900; font-size: 15pt; }
 .sheet.dense .trace-row { height: 7.5mm; }
 .sheet.dense .trace-row .lines { height: 6.5mm; }
 .sheet.dense .trace-row .lbl { font-size: 14pt; }
+/* 2026-12-18: 데일리 출력 쓰기 줄 — 단어마다 가로 한 줄 전체, 높이 --tr 은 app.js fitDaySheet 가 한 장에 맞춤 */
+.trace-lines.one { display: block; margin-top: 8px; }
+.trace-lines.one .trace-row { height: var(--tr, 10mm); gap: 10px; }
+.trace-lines.one .trace-row .lines { height: calc(var(--tr, 10mm) - 1.8mm); }
+.trace-lines.one .trace-row .lbl { width: 36mm; font-size: calc(var(--tr, 10mm) * 0.62); }
+.sheet.tight, .sheet.tight2 { padding-top: 9mm; padding-bottom: 7mm; }
+.sheet.tight .daysheet td { padding: 1px 6px; line-height: 1.2; font-size: 11pt; }
+.sheet.tight .daysheet td.w { font-size: 12.5pt; }
+.sheet.tight .daysheet .ko { font-size: 9pt; }
+.sheet.tight2 .daysheet td { padding: 0 5px; line-height: 1.12; font-size: 10pt; }
+.sheet.tight2 .daysheet td.w { font-size: 11.5pt; }
+.sheet.tight2 .daysheet .ko { font-size: 8.5pt; }
+.sheet.tight2 .sheet-head h3 { font-size: 14pt; }
 
 /* ---------- 따라 읽기 채점 ---------- */
 .mic-result .word-check { font-size: 22px; line-height: 1.6; margin: 4px 0 6px; font-weight: 600; }
