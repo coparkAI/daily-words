@@ -37,6 +37,44 @@
     const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false; c.drawImage(img, -sz / 2, -sz / 2 + (dy || 0) + (s - sz) / 2, sz, sz); c.imageSmoothingEnabled = sm;
   }
   const hasPx = () => !!(JPX && JPX.j);
+  // ---------- 같은 색 젤리 잇기 (요구사항 19.8 D10 보완, 2026-12-14) ----------
+  // 두 젤리 그림의 실제 윤곽을 따라, 서로 마주 보는 부분만 몸 색으로 메움. 마주 보는 폭이 좁으면(물방울 끝) 좁게 이어짐
+  const silC = {};
+  function sil(ci) {
+    if (silC[ci]) return silC[ci];
+    const S = JPX && JPX.jc; const rows = S && S.fr['rbgyp'[ci] + '_normal']; if (!rows) return null;
+    const N = rows.length; const op = (x, y) => rows[y] && rows[y][x] !== undefined && rows[y][x] !== '.';
+    const ol = (x, y) => op(x, y) && S.pal[rows[y][x]] === '#140c1c';
+    const top = []; const bot = []; const lef = []; const rig = [];
+    for (let i = 0; i < N; i++) { top[i] = -1; bot[i] = -1; lef[i] = -1; rig[i] = -1;
+      for (let j = 0; j < N; j++) { if (op(i, j)) { if (top[i] < 0) top[i] = j; bot[i] = j; } if (op(j, i)) { if (lef[i] < 0) lef[i] = j; rig[i] = j; } } }
+    silC[ci] = { N, op, ol, top, bot, lef, rig }; return silC[ci];
+  }
+  // cx·cy: 앞(위 또는 왼쪽) 젤리 가운데, hor: 옆으로 잇기
+  // mode: 'edge' 테두리만, 'fill' 속만 (모든 잇기의 테두리를 먼저 그리고 속을 나중에 덮어, 덩어리 안쪽에 선이 남지 않게)
+  function drawJoin(c, cx, cy, s, ci, hor, mode) {
+    const A = sil(ci); if (!A) return false; const N = A.N; const C = COLORS[ci];
+    const k = Math.floor(s / N); const sz = k >= 4 ? k * N : Math.round(s); const q = sz / N; const ox = cx - sz / 2; const oy = cy - sz / 2;
+    // 가로 잇기는 행·열을 바꿔 같은 계산
+    const fa = hor ? A.rig : A.bot; const fb = hor ? A.lef : A.top;
+    const both = []; for (let i = 0; i < N; i++) if (fa[i] >= 0 && fb[i] >= 0) both.push(i); if (both.length < 2) return false;
+    const lo = both[0]; const hi = both[both.length - 1];
+    const px = (u, v, col) => { const gx = hor ? v : u; const gy = hor ? u : v; const x0 = Math.round(ox + gx * q); const y0 = Math.round(oy + gy * q); c.fillStyle = col; c.fillRect(x0, y0, Math.round(ox + (gx + 1) * q) - x0, Math.round(oy + (gy + 1) * q) - y0); };
+    // 두 그림을 이어 붙인 판(앞 0~N-1, 뒤 N~2N-1)에서 u(가로줄 번호), v(세로 위치)
+    const inside = (u, v) => { const a = v < N; const vv = a ? v : v - N; const x = hor ? vv : u; const y = hor ? u : vv; return A.op(x, y) && !A.ol(x, y); };
+    for (let u = lo; u <= hi; u++) {
+      const v0 = fa[u] - 1; const v1 = N + fb[u] + 1; const edge = u === lo || u === hi;
+      const col = edge ? '#140c1c' : u === lo + 1 ? C.light : u === hi - 1 ? C.dark : C.main;
+      if (mode === 'edge' ? !edge : mode === 'fill' ? edge : false) continue;
+      for (let v = v0; v <= v1; v++) { if (edge && inside(u, v)) continue; px(u, v, col); }
+    }
+    return true;
+  }
+  // 같은 색 2×2 가운데 메우기 (cx·cy: 왼쪽 위 젤리 가운데)
+  function drawJoinCorner(c, cx, cy, s, ci) {
+    const N = 16; const k = Math.floor(s / N); const sz = k >= 4 ? k * N : Math.round(s); const q = sz / N; const m = cx + s / 2; const n = cy + s / 2; const h = Math.round(q * 3.5);
+    c.fillStyle = COLORS[ci].main; c.fillRect(Math.round(m - h), Math.round(n - h), h * 2, h * 2);
+  }
   const circle = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); };
   function glow(c, x, y, r, col, a) { c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = a; c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.restore(); }
   const DPR = () => Math.min(2, window.devicePixelRatio || 1);
@@ -156,7 +194,8 @@
   }
   // 같은 색 이웃 젤리를 잇는 말랑한 다리 (가운데가 잘록, wob 로 살짝 출렁)
   function drawBridge(c, x1, y1, x2, y2, s, ci, wob, wd) {
-    if (hasPx()) {   // 도트 다리: 젤리 그림 한 칸(q) 단위 네모, 위·아래(또는 양옆) 테두리
+    if (hasPx()) return;   // 도트 모드는 drawJoin(모양을 따라 잇기)을 씀
+    if (hasPx()) {   // (예전) 도트 다리: 네모 띠
       const C = COLORS[ci]; const q = Math.max(1, Math.floor(s / 16)); const R0 = (v) => Math.round(v);
       const hor = Math.abs(x2 - x1) >= Math.abs(y2 - y1); const hw = Math.max(2 * q, R0(s * (hor ? (wd ? 0.3 : 0.34) : (wd ? 0.34 : 0.4)) / q) * q);
       if (hor) { const a = R0(Math.min(x1, x2)); const L = R0(Math.abs(x2 - x1)); const y = R0(y1 + s / 16); c.fillStyle = '#140c1c'; if (!wd) c.fillRect(a, y - hw - q, L, hw * 2 + q * 2); c.fillStyle = C.main; c.fillRect(a, y - hw, L, hw * 2); c.fillStyle = C.light; c.fillRect(a, y - hw, L, q); c.fillStyle = C.dark; c.fillRect(a, y + hw - q, L, q); }
@@ -294,5 +333,5 @@
   function wallImg(theme) { return JPX && JPX.w ? pxImg('w_' + theme, -1, false) : null; }
   function clearCache() { Object.keys(cache).forEach((k) => { delete cache[k]; }); }
 
-  window.TWJellyArt = { COLORS, CHARS, wallImg, hasPx, drawJelly, drawBridge, drawGarbage, drawWarn, drawFace, faceIcon, glow, circle, clearCache };
+  window.TWJellyArt = { COLORS, CHARS, wallImg, hasPx, drawJoin, drawJoinCorner, drawJelly, drawBridge, drawGarbage, drawWarn, drawFace, faceIcon, glow, circle, clearCache };
 })();
