@@ -123,7 +123,7 @@
   }
 
   // 3×5 도트 숫자 (점수 팝업)
-  const DIG = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001010010', 8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000' };
+  const DIG = { '!': '010010010000010', 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001001010010', 8: '111101111101111', 9: '111101111001111', '+': '000010111010000', '-': '000000111000000', x: '000101010101000' };
   function digits(c, str, x, y, col) {
     let cx = x - (str.length * 4) / 2;
     for (const ch of str) {
@@ -450,12 +450,62 @@
     function startBoss() {
       bossOn = true; camLock = lv.L - 40;
       const hp = Math.round((D.boss + si * 0.75) * 2.5);   // 2026-11-28: 보스가 약하다는 의견 → 약 2.5배 (보통 28대 → 우주 44대)
-      boss = { kind: st.boss, x: camLock + 245, y: BD.fly ? GROUND0 : GROUND0 + 60, hp, max: hp, t: 0, cd: 2.4, move: 0, flash: 0, state: 'intro', vy: 0, act: 0, dead: 0, enter: 1.6, ph: 0, tt: 0 };
-      bgm.play('qboss'); SND.roar(); doShake(5);
+      boss = { kind: st.boss, x: camLock + 245, y: BD.fly ? GROUND0 : GROUND0 + 60, hp, max: hp, t: 0, cd: 3.2, move: 0, flash: 0, state: 'intro', vy: 0, act: 0, dead: 0, enter: 2.2, ph: 0, tt: 0, rage: 0 };
+      // 요구사항 15.7 (2026-12-19): 필살기 — 1단계에 하나, 화나면 둘. 원래 공격 하나(둘)와 바꿔 끼워 공격 수는 그대로(난이도 비슷하게)
+      const sg = SIG[st.boss] || []; const m0 = BD.moves[0].slice(); const m1 = BD.moves[1].slice();
+      if (sg[0]) { m0[Math.min(1, m0.length - 1)] = sg[0]; m1[Math.min(1, m1.length - 1)] = sg[0]; }
+      if (sg[1]) m1[Math.min(3, m1.length - 1)] = sg[1];
+      boss.moves = [m0, m1];
+      bossIntro = 2.6; bgm.play('qboss'); SND.roar(); doShake(7);
+      burst(boss.x, GROUND0, 26, ['#c9bda8', '#8a7a64', '#ffffff'], 150, 0.8);
       $('#qBossName').textContent = `BOSS · ${BD.name}`; $('#qBoss').classList.add('show');
-      banner(`⚠ BOSS ⚠<small>${BD.name}</small>`, 'boss', 1800);
+      banner(`⚠ BOSS ⚠<b class="q-bossname">${BD.name}</b><small>${SUB[st.boss] || ''}</small>`, 'boss', 2400);
     }
     const bossBox = () => BD.box(boss);
+    let bossIntro = 0;
+    const SUB = { golem: '정글을 지키는 덩굴 거인', dokkaebi: '방망이 휘두르는 도깨비 왕', terracotta: '흙 군대의 장군', ninja: '그림자 속의 칼날', sphinx: '사막의 수수께끼', gladiator: '콜로세움의 챔피언', clock: '멈추지 않는 시계탑', dragon: '불의 동굴의 주인', knight: '하늘 성의 번개 기사', mothership: '우주에서 온 침략자' };
+    const SIG = { golem: ['vines', 'pollen'], dokkaebi: ['club2', 'wisps'], terracotta: ['spear', 'march'], ninja: ['shuriken3', 'smoke'], sphinx: ['sandstorm', 'eyebeam'], gladiator: ['chariot', 'spears3'], clock: ['bells', 'hand'], dragon: ['lavawave', 'fireballs'], knight: ['thunder', 'tornado'], mothership: ['megalaser', 'ufobomb'] };
+    const SIGNAME = { vines: '🌿 덩굴 솟기!', pollen: '🌼 꽃가루 폭탄!', club2: '👹 방망이 충격파!', wisps: '🔵 도깨비불 춤!', spear: '🗡 창 찌르기 돌진!', march: '🪖 흙 병사 행진!', shuriken3: '✴ 표창 세 발!', smoke: '💨 연막 순간이동!', sandstorm: '🌪 모래 폭풍!', eyebeam: '👁 눈빛 광선!', chariot: '🐎 전차 돌진!', spears3: '🔱 창 비!', bells: '🔔 종소리 고리!', hand: '🕛 시계바늘 휘두르기!', lavawave: '🌋 용암 기둥!', fireballs: '☄ 불덩이 비!', thunder: '⚡ 낙뢰!', tornado: '🌪 회오리!', megalaser: '🛸 거대 레이저!', ufobomb: '💣 UFO 폭격!' };
+    // 필살기: 모두 빨간 경고(warnT 동안 안 움직이고 안 아픔) 뒤에 옴. 피하기 = 점프 / 가만히 / 던져서 부수기
+    function sigMove(mv) {
+      const b = boss; const v = sp(); const gy = GROUND0; const px = camLock + 70; const fx = b.x - (BD.fly ? 10 : 24); const alive = () => boss && boss.state !== 'dead';
+      const W8 = b.ph ? 0.65 : 0.85;   // 경고 시간 (화나면 짧게)
+      banner(SIGNAME[mv] || '', 'sig', 1000); SND.warn();
+      const pillar = (x, kind, delay, h) => shot({ x, y: gy, vx: 0, vy: 0, w: 12, h: h || 20, r: 6, kind, hp: 99, t: -(delay || 0), warnT: W8, life: W8 + 0.4, col: kind === 'vine' ? '#4ad84a' : '#ff6a1a' });
+      const aimed = (sx, sy, kind, spd, col) => { const dx = px - sx; const dy = (gy - 10) - sy; const d = Math.hypot(dx, dy); return shot({ x: sx, y: sy, vx: dx / d * spd * v, vy: dy / d * spd * v, r: 5, kind, hp: 1, t: 0, warnT: W8 * 0.7, col, aim: true }); };
+      switch (mv) {
+        case 'vines': pillar(px, 'vine'); pillar(px + 55, 'vine', 0.1); pillar(px + 110, 'vine', 0.2); break;
+        case 'pollen': shot({ x: fx, y: gy - 22, vx: -120 * v, vy: 0, r: 6, kind: 'pollen', hp: 2, t: 0, warnT: 0.4, col: '#ffe35a', upd: (o, dt) => { o.x += o.vx * dt; if (o.x < px + 70 && !o.split) { o.split = true; o.dead = true; glowBurst(o.x, o.y, 10, ['#ffe35a', '#ffffff'], 60, 0.4); shot({ x: o.x, y: gy - 6, vx: -175 * v, vy: 0, r: 5, kind: 'orb', hp: 1, col: '#ffe35a' }); later(() => { if (alive()) shot({ x: o.x, y: gy - 31, vx: -150 * v, vy: 0, r: 5, kind: 'orb', hp: 1, high: true, col: '#ffe35a' }); }, 520); } } }); break;
+        case 'club2': b.act = 0.6; shot({ x: b.x - 20, y: gy, kind: 'warn', w: 40, h: 4, hp: 99, r: 0, t: 0, warnT: W8, life: W8, nohit: true });
+          [0, 600].forEach((d) => later(() => { if (!alive()) return; doShake(4); SND.boom(); shot({ x: fx, y: gy - 6, vx: -170 * v, vy: 0, r: 6, kind: 'wave', hp: 99, w: 18 }); }, W8 * 1000 + d)); break;
+        case 'wisps': [0, 1, 2].forEach((i) => later(() => { if (!alive()) return; const hi = i === 1; shot({ x: fx, y: hi ? gy - 31 : gy - 6, vx: -130 * v, vy: 0, r: 5, kind: 'wisp', hp: 1, high: hi, col: '#5ab8ff', base: hi ? gy - 31 : gy - 6, upd: (o, dt) => { o.x += o.vx * dt; o.y = o.base + Math.sin(t * 9 + i) * 3; return true; } }); }, i * 560)); break;
+        case 'spear': shot({ x: fx - 10, y: gy, vx: -250 * v, vy: 0, w: 44, h: 9, r: 4, kind: 'lance', hp: 99, t: 0, warnT: W8, col: '#c9a24a', line: gy - 4 }); break;
+        case 'march': for (let i = 0; i < 3; i++) summonOne(BD.summon || st.enemies.walk, b.x - 20 - i * 22); break;
+        case 'shuriken3': [0, 1, 2].forEach((i) => later(() => { if (!alive()) return; const hi = i === 1; shot({ x: fx, y: hi ? gy - 31 : gy - 6, vx: -190 * v, vy: 0, r: 5, kind: 'shuriken', hp: 1, high: hi }); }, W8 * 600 + i * 430)); shot({ x: fx, y: gy - 18, kind: 'warn', r: 10, hp: 99, t: 0, warnT: W8 * 0.6, life: W8 * 0.6, nohit: true }); break;
+        case 'smoke': { const tx = px + 46; glowBurst(b.x, b.y - 20, 26, ['#9a8aa8', '#ffffff', '#5a4a6a'], 90, 0.6); b.state = 'hide'; b.hideT = W8 + 0.2; b.tx = tx;
+          shot({ x: tx, y: gy, kind: 'warn', w: 26, h: 4, hp: 99, r: 0, t: 0, warnT: W8 + 0.35, life: W8 + 0.35, nohit: true }); break; }
+        case 'sandstorm': sandT = 2.4; [0, 1, 2, 3].forEach((i) => later(() => { if (alive()) shot({ x: fx, y: gy - 6, vx: -165 * v, vy: 0, r: 6, kind: 'sand', hp: 2, col: '#e8c890' }); }, 300 + i * 560)); break;
+        case 'eyebeam': shot({ x: 0, y: gy - 32, kind: 'laser', t: 0, x1: fx, hp: 99, r: 0 }); later(() => { if (alive()) { shot({ x: 0, y: gy - 8, kind: 'laser', t: 0, x1: fx, hp: 99, r: 0 }); SND.warn(); } }, 620); break;
+        case 'chariot': shot({ x: camLock + W + 30, y: gy, vx: -230 * v, vy: 0, w: 30, h: 18, r: 9, kind: 'chariot', hp: 99, t: 0, warnT: W8 + 0.2, line: gy - 9 }); break;
+        case 'spears3': [0, 1, 2].forEach((i) => later(() => { if (alive()) aimed(camLock + 170 + i * 40, -12, 'fspear', 150, '#c9a24a'); }, i * 420)); break;
+        case 'bells': [0, 1, 2].forEach((i) => later(() => { if (!alive()) return; SND.warn(); shot({ x: fx, y: gy - 6, vx: -150 * v, vy: 0, r: 6, kind: 'ring', hp: 99, w: 16 }); }, 300 + i * 650)); break;
+        case 'hand': shot({ x: fx, y: gy, vx: -240 * v, vy: 0, w: 52, h: 7, r: 4, kind: 'hand', hp: 99, t: 0, warnT: W8, line: gy - 4 }); break;
+        case 'lavawave': for (let k = 0; k < 6; k++) pillar(b.x - 40 - k * 32, 'lava', k * 0.17, 22); break;
+        case 'fireballs': [0, 1, 2].forEach((i) => later(() => { if (alive()) aimed(camLock + 160 + i * 45, -12, 'fireball', 140, '#ff6a1a'); }, i * 450)); break;
+        case 'thunder': { const tx = px + 60; shot({ x: tx, y: gy, kind: 'warn', w: 14, h: 120, hp: 99, r: 0, t: 0, warnT: W8, life: W8, nohit: true, col: '#ffe35a' });
+          later(() => { if (!alive()) return; shot({ x: tx, y: gy, kind: 'bolt', hp: 99, r: 0, t: 0, life: 0.3, nohit: true }); SND.laser(); doShake(5); flash('rgba(255,255,200,.45)'); shot({ x: tx, y: gy - 5, vx: -160 * v, vy: 0, r: 5, kind: 'spark', hp: 99, w: 18 }); }, W8 * 1000); break; }
+        case 'tornado': shot({ x: fx, y: gy, vx: -85 * v, vy: 0, w: 16, h: 20, r: 8, kind: 'tornado', hp: 3, t: 0, warnT: 0.4 }); break;
+        case 'megalaser': [gy - 32, gy - 8, gy - 32].forEach((y, i) => later(() => { if (!alive()) return; shot({ x: 0, y, kind: 'laser', t: 0, x1: fx, hp: 99, r: 0, big: true }); SND.warn(); }, i * 640)); break;
+        case 'ufobomb': [0, 1, 2].forEach((i) => later(() => { if (!alive()) return; shot({ x: camLock + 150 + i * 50, y: 14, vx: 0, vy: 0, r: 5, kind: 'bomb', hp: 1, t: 0, warnT: 0.45, upd: (o, dt) => { o.vy += 420 * dt; o.y += o.vy * dt; if (o.y >= gy - 6) { o.dead = true; glowBurst(o.x, gy - 6, 14, ['#ff7a2a', '#ffe35a', '#ffffff'], 90, 0.4); SND.boom(); doShake(2); shot({ x: o.x, y: gy - 6, vx: -170 * v, vy: 0, r: 6, kind: 'wave', hp: 99, w: 16 }); } return true; } }); }, i * 520)); break;
+        default: break;
+      }
+    }
+    let sandT = 0;
+    const EYE = { golem: [0.22, 0.8], dokkaebi: [0.24, 0.78], terracotta: [0.18, 0.84], ninja: [0.18, 0.86], sphinx: [0.36, 0.78], gladiator: [0.14, 0.86], clock: [0.1, 0.78], dragon: [0.18, 0.82], knight: [0.12, 0.86], mothership: [0.0, 0.5] };   // 화난 눈 자리 (그림 너비·높이 비율, 왼쪽을 봄)
+    function summonOne(kind, x) {
+      const gy = GROUND0; const e = { t: 'enemy', beh: kind === 'ufo' ? 'fly' : 'walk', kind, x, y: kind === 'ufo' ? gy - 14 : gy, x0: camLock - 80, x1: boss.x, vx: -34, vy: 0, alive: true, hp: 1, id: `s${Math.random()}`, spd: 60, shootT: 9 };
+      sizeEnemy(e); ents.push(e); glowBurst(e.x, e.y - 6, 10, ['#ffffff', st.shot], 60, 0.4);
+    }
     const sp = () => (boss && boss.ph ? 1.18 : 1);
     function shot(o) { shots.push(o); return o; }
     function bossShot(type) {
@@ -485,11 +535,14 @@
         if (b.dead > 1.8 && !cleared) stageClear();
         return;
       }
+      if (b.state === 'hide') { b.hideT -= dt; if (b.hideT <= 0) { b.x = b.tx; b.y = -30; b.vy = 0; b.state = 'drop'; } return; }
+      if (b.state === 'drop') { b.vy += 900 * dt; b.y += b.vy * dt; if (b.y >= GROUND0) { b.y = GROUND0; doShake(6); SND.boom(); burst(b.x, b.y, 18, ['#c9bda8', '#8a7a64'], 120, 0.6); shot({ x: b.x - 14, y: GROUND0 - 6, vx: -170 * sp(), vy: 0, r: 6, kind: 'wave', hp: 99, w: 18 }); b.state = 'back'; b.backT = 0.55; } return; }
+      if (b.state === 'back') { b.backT -= dt; if (b.backT <= 0) { glowBurst(b.x, b.y - 20, 20, ['#9a8aa8', '#ffffff'], 80, 0.5); b.x = camLock + 245; b.state = 'fight'; } return; }
       if (b.state === 'intro') { b.enter -= dt; if (!BD.fly) b.y = GROUND0 + 60 * Math.max(0, b.enter / 1.6); else b.y = GROUND0 - 60 * Math.max(0, b.enter / 1.6); if (b.enter <= 0) { b.state = 'fight'; b.y = GROUND0; } return; }
       if (b.state === 'transform') {
         b.tt -= dt; b.flash = Math.floor(b.tt * 12) % 2 ? 0.05 : 0; doShake(2);
         if (Math.random() < dt * 20) { const bx = bossBox(); glowBurst(bx.x + Math.random() * bx.w, bx.y + Math.random() * bx.h, 4, ['#fff', st.shot], 80, 0.4); }
-        if (b.tt <= 0) { b.state = 'fight'; b.cd = 1; }
+        if (b.tt <= 0) { b.state = 'fight'; b.cd = 1; b.rage = 1; doShake(8); flash('rgba(255,80,40,.5)'); glowBurst(b.x, b.y - 24, 40, ['#ff4a2a', '#ffd23a', '#ffffff'], 170, 0.7); SND.roar(); }
         return;
       }
       if (b.state === 'dash') { b.x += b.dashV * dt; if (b.x < camLock - 40) { b.state = 'return'; b.x = camLock + W + 40; } return; }
@@ -501,7 +554,8 @@
       }
       b.cd -= dt * (b.ph ? 1.25 : 1);
       if (b.cd <= 0) {
-        const list = BD.moves[b.ph ? 1 : 0]; const mv = list[b.move % list.length]; b.move++;
+        const list = b.moves[b.ph ? 1 : 0]; const mv = list[b.move % list.length]; b.move++;
+        if (SIGNAME[mv]) { b.cd = D.gap * (b.ph ? 0.85 : 1) + 0.6; b.act = 0.5; sigMove(mv); return; }
         b.cd = D.gap * (b.ph ? 0.85 : 1); b.act = 0.4;
         if (mv === 'slam' && !BD.fly) { b.state = 'jump'; b.vy = -330; }
         else if (mv === 'dash' && !BD.fly) { b.state = 'dash'; b.dashV = -230 * sp(); SND.roar(); }
@@ -514,7 +568,7 @@
       glowBurst(x, y, 10, ['#fff', '#ffe35a'], 90, 0.3); popup(x, y - 6, `${dmg}`, '#ffffff');
       if (!boss.ph && boss.hp <= boss.max / 2 && boss.hp > 0) {   // 2단계 변신
         boss.ph = 1; boss.state = 'transform'; boss.tt = 1.4; shots = []; SND.roar(); flash('rgba(255,255,255,.6)'); doShake(6);
-        bgm.play('qboss2'); banner(`⚡ 분노 모드! ⚡<small>${BD.name}이(가) 변신했어요</small>`, 'boss', 1700);
+        bgm.play('qboss2'); banner(`😡 분노 모드! 😡<small>${BD.name}이(가) 변신했어요 — 새 필살기 조심!</small>`, 'boss', 1900); glowBurst(boss.x, boss.y - 24, 30, ['#ffffff', '#ff4a2a'], 140, 0.6);
       }
       if (boss.hp <= 0) {
         boss.hp = 0; boss.state = 'dead'; shots = []; SND.boom(); doShake(8); flash('rgba(255,255,255,.7)');
@@ -646,8 +700,33 @@
         if (e.kind === 'lantern') AR.glow(c, x, y - 7, 8, '#ff7a2a', 0.25);
       }
     }
+    function drawWarn(s, x, y) {   // 요구사항 15.7: 빨간 경고
+      const on = Math.floor(t * 14) % 2 === 0; const col = s.col && s.kind === 'warn' ? s.col : '#ff3a4a';
+      c.save(); c.globalAlpha = on ? 0.85 : 0.35; c.fillStyle = col;
+      if (s.line != null) { const x0 = Math.round(camLock - 10 - camX); c.fillRect(x0, Math.round(s.line), x - x0, 1); c.globalAlpha *= 0.3; c.fillRect(x0, Math.round(s.line) - 3, x - x0, 7); }
+      else if (s.h) { const hh = Math.min(s.h, 120); c.globalAlpha *= 0.45; c.fillRect(x - (s.w >> 1), y - hh, s.w, hh); c.globalAlpha = on ? 1 : 0.5; c.fillRect(x - (s.w >> 1) - 2, y - 1, s.w + 4, 2); }
+      else { c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.arc(x, y, (s.r || 6) + 4 + (on ? 1 : 0), 0, Math.PI * 2); c.stroke(); }
+      c.globalAlpha = on ? 1 : 0.6; digits(c, '!', x, Math.round((s.line != null ? s.line : y - (s.h ? Math.min(s.h, 120) : 8))) - 12, '#ff3a4a');
+      c.restore();
+    }
+    const SIGDRAW = {
+      vine: (s, x, y) => { const k = Math.min(1, (s.t - s.warnT) / 0.12); const hh = Math.round(s.h * k); c.fillStyle = '#2a7a2a'; c.fillRect(x - 4, y - hh, 8, hh); c.fillStyle = '#4ad84a'; c.fillRect(x - 3, y - hh, 3, hh); c.fillStyle = '#ff6ab0'; c.fillRect(x - 2, y - hh - 3, 5, 4); AR.glow(c, x, y - hh / 2, 10, '#4ad84a', 0.25); },
+      lava: (s, x, y) => { const k = Math.min(1, (s.t - s.warnT) / 0.1); const hh = Math.round(s.h * k); c.save(); c.globalCompositeOperation = 'lighter'; for (let i = -5; i < 6; i += 2) { c.fillStyle = (i + 5) % 4 ? '#ff6a1a' : '#ffd23a'; c.fillRect(x + i, y - hh - Math.round(Math.abs(Math.sin(t * 20 + i)) * 4), 2, hh); } c.restore(); AR.glow(c, x, y - hh / 2, 14, '#ff6a1a', 0.4); },
+      lance: (s, x, y) => { c.fillStyle = '#6a4a2a'; c.fillRect(x - 6, y - 5, s.w - 6, 3); c.fillStyle = '#e8e0d0'; c.fillRect(x - (s.w >> 1), y - 6, 10, 5); c.fillStyle = '#c9a24a'; c.fillRect(x - (s.w >> 1) + 10, y - 7, 2, 7); AR.glow(c, x - (s.w >> 1), y - 4, 6, '#ffffff', 0.3); },
+      hand: (s, x, y) => { c.fillStyle = '#140c1c'; c.fillRect(x - (s.w >> 1), y - 6, s.w, 5); c.fillStyle = '#c9a24a'; c.fillRect(x - (s.w >> 1) + 1, y - 5, s.w - 2, 3); c.fillRect(x - (s.w >> 1), y - 8, 6, 9); },
+      chariot: (s, x, y) => { c.fillStyle = '#8a5a2a'; c.fillRect(x - 15, y - 16, 22, 10); c.fillStyle = '#c9a24a'; c.fillRect(x - 15, y - 17, 22, 2); c.fillStyle = '#e8d8b0'; c.fillRect(x + 6, y - 18, 10, 8); c.fillRect(x + 12, y - 22, 4, 6); c.fillStyle = '#140c1c'; const a = t * 20; c.beginPath(); c.arc(x - 6, y - 5, 5, 0, Math.PI * 2); c.fill(); c.fillStyle = '#c9a24a'; c.fillRect(x - 6 + Math.round(Math.cos(a) * 3), y - 5 + Math.round(Math.sin(a) * 3), 2, 2); burst(s.x + 16, y - 2, 1, ['#c9bda8'], 30, 0.3); },
+      tornado: (s, x, y) => { c.save(); c.globalAlpha = 0.8; for (let i = 0; i < 6; i++) { const ww = 4 + i * 2; const ox = Math.round(Math.sin(t * 12 + i) * 2); c.fillStyle = i % 2 ? '#c8d8e8' : '#ffffff'; c.fillRect(x - ww / 2 + ox, y - 4 - i * 3, ww, 3); } c.restore(); },
+      bolt: (s, x, y) => { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - s.t / 0.3; c.fillStyle = '#ffe35a'; let xx = x; for (let yy = 0; yy < y; yy += 10) { const nx = x + (yy % 20 ? 4 : -4); c.fillRect(Math.min(xx, nx), yy, Math.abs(nx - xx) + 3, 10); xx = nx; } c.restore(); AR.glow(c, x, y - 4, 18, '#ffe35a', 0.6); },
+      shuriken: (s, x, y) => { c.save(); c.translate(x, y); c.rotate(t * 18); c.fillStyle = '#c8c8d8'; c.fillRect(-6, -1, 12, 2); c.fillRect(-1, -6, 2, 12); c.fillStyle = '#140c1c'; c.fillRect(-1, -1, 2, 2); c.restore(); },
+      fspear: (s, x, y) => { const a = Math.atan2(s.vy, s.vx); c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#6a4a2a'; c.fillRect(-14, -1, 12, 2); c.fillStyle = '#e8e0d0'; c.fillRect(-2, -2, 6, 4); c.restore(); },
+      fireball: (s, x, y) => { AR.glow(c, x, y, 10, '#ff6a1a', 0.6); c.fillStyle = '#ffd23a'; c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fill(); c.fillStyle = 'rgba(255,106,26,.7)'; c.fillRect(x + 3, y - 8, 3, 5); },
+      bomb: (s, x, y) => { c.fillStyle = '#2a2a3a'; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); c.fillStyle = Math.floor(t * 12) % 2 ? '#ff3a4a' : '#ffe35a'; c.fillRect(x - 1, y - 8, 2, 3); },
+      sand: (s, x, y) => { c.save(); c.globalAlpha = 0.85; for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#e8c890' : '#c8a060'; c.beginPath(); c.arc(x + Math.sin(t * 10 + i * 2) * 4, y + Math.cos(t * 10 + i * 2) * 2, 4, 0, Math.PI * 2); c.fill(); } c.restore(); },
+    };
     function drawShot(s) {
       const x = Math.round(s.x - camX); const y = Math.round(s.y);
+      if (s.kind === 'warn' || (s.warnT && s.t < s.warnT)) { drawWarn(s, x, y); return; }
+      if (SIGDRAW[s.kind]) { SIGDRAW[s.kind](s, x, y); return; }
       if (s.kind === 'rock') { AR.sprite(c, x - 7, y - 7, [[2, 0, 10, 14, '#8a7a64'], [0, 2, 14, 10, '#8a7a64'], [3, 2, 4, 3, '#b0a088'], [8, 8, 3, 3, '#5a4a38']], Math.floor(t * 12) % 2 === 0, undefined, 14); return; }
       if (s.kind === 'gear') { c.save(); c.translate(x, y); c.rotate(t * 10); c.fillStyle = '#140c1c'; c.beginPath(); c.arc(0, 0, 8, 0, Math.PI * 2); c.fill(); c.fillStyle = '#c9a24a'; for (let k = 0; k < 8; k++) { c.rotate(Math.PI / 4); c.fillRect(-1, -9, 3, 4); } c.beginPath(); c.arc(0, 0, 6, 0, Math.PI * 2); c.fill(); c.fillStyle = '#140c1c'; c.fillRect(-1, -1, 3, 3); c.restore(); return; }
       const ci = s.kind === 'clone' && AR.bossImg && AR.bossImg('ninja', true, false, true);   // 분신: 새 닌자 그림을 반투명하게 (요구사항 15.5)
@@ -656,11 +735,12 @@
       if (s.kind === 'laser') {
         const x0 = Math.round(camLock - 10 - camX); const x1 = Math.round(s.x1 - camX);
         if (s.t < 0.65) { if (Math.floor(s.t * 16) % 2 === 0) { c.fillStyle = 'rgba(255,60,80,.8)'; c.fillRect(x0, y, x1 - x0, 1); c.fillStyle = 'rgba(255,60,80,.25)'; c.fillRect(x0, y - 4, x1 - x0, 9); } }
+        else if (s.big) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = st.shot; c.globalAlpha = 0.55; c.fillRect(x0, y - 10, x1 - x0, 20); c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(x0, y - 4, x1 - x0, 8); c.restore(); }
         else { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = st.shot; c.globalAlpha = 0.5; c.fillRect(x0, y - 6, x1 - x0, 12); c.globalAlpha = 1; c.fillStyle = '#ffffff'; c.fillRect(x0, y - 2, x1 - x0, 4); c.restore(); }
         return;
       }
-      if (s.kind === 'wave' || s.kind === 'flame') {
-        const w = s.w; const cols = s.kind === 'flame' ? (boss && boss.ph ? ['#2a6aff', '#9af0ff'] : ['#ff5a1a', '#ffd23a']) : ['#c9bda8', '#ffffff'];
+      if (s.kind === 'wave' || s.kind === 'flame' || s.kind === 'ring' || s.kind === 'spark') {
+        const w = s.w; const cols = s.kind === 'flame' ? (boss && boss.ph ? ['#2a6aff', '#9af0ff'] : ['#ff5a1a', '#ffd23a']) : s.kind === 'ring' ? ['#ffe35a', '#ffffff'] : s.kind === 'spark' ? ['#ffe35a', '#9af0ff'] : ['#c9bda8', '#ffffff'];
         c.save(); c.globalCompositeOperation = 'lighter';
         for (let i = 0; i < w; i += 3) { const hh = 4 + Math.round(Math.abs(Math.sin(t * 20 + i)) * (s.kind === 'flame' ? 10 : 6)); c.fillStyle = cols[i % 2 ? 1 : 0]; c.globalAlpha = 0.85; c.fillRect(x + i - w / 2, y + 6 - hh, 3, hh); }
         c.restore(); return;
@@ -782,19 +862,28 @@
       shots.forEach((s) => {
         if (s.kind === 'laser') {
           s.t += dt; if (s.t >= 0.65 && !s.fired) { s.fired = true; SND.laser(); doShake(2); }
-          if (s.t >= 0.65 && s.t < 1.05 && Math.abs(s.y - pc) < 10) hurt();
+          if (s.t >= 0.65 && s.t < 1.05 && Math.abs(s.y - pc) < (s.big ? 13 : 10)) hurt();
           if (s.t > 1.1) s.dead = true; return;
         }
-        if (s.fall) { s.vy += 600 * dt; s.y += s.vy * dt; if (s.y >= GROUND0 - 7) { s.y = GROUND0 - 7; s.fall = false; s.vy = 0; s.vx = -130 * sp(); doShake(2); burst(s.x, s.y + 6, 8, ['#c9bda8'], 60, 0.4); } }
+        if (s.warnT != null || s.life != null || s.upd) {
+          s.t = (s.t || 0) + dt;
+          if (s.warnT && s.t < s.warnT) return;   // 빨간 경고 중: 안 움직이고 안 아픔
+          if (s.life && s.t > s.life) { s.dead = true; return; }
+        }
+        if (s.upd) s.upd(s, dt);
+        else if (s.fall) { s.vy += 600 * dt; s.y += s.vy * dt; if (s.y >= GROUND0 - 7) { s.y = GROUND0 - 7; s.fall = false; s.vy = 0; s.vx = -130 * sp(); doShake(2); burst(s.x, s.y + 6, 8, ['#c9bda8'], 60, 0.4); } }
         else if (s.bounce) { s.vy += 520 * dt; s.x += s.vx * dt; s.y += s.vy * dt; if (s.y >= GROUND0 - 8) { s.y = GROUND0 - 8; s.vy = -240; } }
         else { s.x += s.vx * dt; s.y += s.vy * dt; }
+        if (s.aim && s.y >= GROUND0 - 6) { s.dead = true; glowBurst(s.x, GROUND0 - 6, 10, [s.col || '#ffffff', '#ffffff'], 70, 0.35); }
         let hit;
         if (s.h) hit = overlap(pbox, { x: s.x - s.w / 2, y: s.y - s.h, w: s.w, h: s.h });
         else { const hw = s.w ? s.w / 2 : s.r; hit = Math.abs(s.x - p.x) < hw + 4 && Math.abs(s.y - pc) < s.r + 8; }
+        if (s.nohit || s.dead) hit = false;
         if (hit && p.inv <= 0) { hurt(); if (s.hp < 50) s.dead = true; }
       });
       shots = shots.filter((s) => !s.dead && (s.kind === 'laser' || (s.x > camX - 40 && s.x < camX + W + 60 && s.y < H + 20)));
       if (boss) updateBoss(dt);
+      if (bossIntro > 0) bossIntro -= dt; if (sandT > 0) sandT -= dt;
       if (boss && !BD.fly && boss.state !== 'dead' && boss.state !== 'intro' && overlap(pbox, bossBox())) hurt();
       if (comboT > 0) { comboT -= dt; if (comboT <= 0) combo = 0; }
       parts = parts.filter((q) => { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += q.g * dt; return q.life > 0; });
@@ -825,11 +914,20 @@
       if (boss && !(boss.state === 'dead' && boss.dead > 1.5)) {
         const col = (cc) => (boss.flash > 0 ? '#ffffff' : cc); const bx = Math.round(boss.x - camX); const by = Math.round(boss.y);
         const bi = AR.bossImg && AR.bossImg(st.boss, boss.act > 0, boss.flash > 0, boss.ph);   // 도트 보스 (요구사항 15.5 R3·R4): 서 있기/공격, 화나면 붉게
-        if (bi) { const w = bi.img.width * bi.s; const h = bi.img.height * bi.s; const bob = boss.act > 0 ? 0 : (Math.sin(t * 3) > 0 ? 0 : bi.s); c.imageSmoothingEnabled = false; c.drawImage(bi.img, bx - (w >> 1), by - h + bi.s + bob, w, h); c.imageSmoothingEnabled = true; }
+        if (boss.state !== 'hide' && boss.state !== 'back') {
+        // 요구사항 15.7 B3: 1.15배(화나면 1.3배), 숨쉬듯 늘었다 줄고, 공격 직전 부르르, 몸 둘레 빛, 화나면 불꽃과 빛나는 눈
+        const S = boss.rage ? 1.3 : 1.15; const wind = boss.state === 'fight' && boss.cd < 0.35 ? Math.round(Math.sin(t * 60)) : 0; const breathe = 1 + Math.sin(t * 3) * 0.025;
+        const hb = bi ? bi.img.height * bi.s * S : 50;
+        AR.glow(c, bx, by - hb * 0.45, hb * 0.75, boss.rage ? '#ff3a1a' : st.shot, boss.rage ? 0.24 + Math.sin(t * 6) * 0.06 : 0.14);
+        if (boss.rage) for (let k = 0; k < 7; k++) { const u = (t * 1.3 + k / 7) % 1; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (1 - u) * 0.8; c.fillStyle = k % 2 ? '#ffd23a' : '#ff5a1a'; c.fillRect(Math.round(bx + Math.sin(k * 2.3 + t * 2) * hb * 0.35), Math.round(by - u * hb * 1.1), 2 + (k % 2), 3 + Math.round((1 - u) * 4)); c.restore(); }
+        if (bi) { const w = bi.img.width * bi.s * S; const h = bi.img.height * bi.s * S * breathe; const bob = boss.act > 0 ? 0 : (Math.sin(t * 3) > 0 ? 0 : bi.s); c.imageSmoothingEnabled = false; c.drawImage(bi.img, Math.round(bx - w / 2 + wind), Math.round(by - h + bi.s + bob), Math.round(w), Math.round(h)); c.imageSmoothingEnabled = true;
+          if (boss.rage) { const ey = EYE[st.boss] || [0.3, 0.78]; const ex = bx - w * ey[0] + wind; const eyy = by - h * ey[1]; AR.glow(c, ex, eyy, 5, '#ff2a1a', 0.7 + Math.sin(t * 8) * 0.2); c.fillStyle = '#fff0a0'; c.fillRect(Math.round(ex), Math.round(eyy), 1, 1); } }
         else BD.draw(c, boss, bx, by, t, col, boss.ph);
+        }
       }
       shots.forEach(drawShot);
       c.save(); c.translate(-camX, 0); AR.drawHero(c, p, t); c.restore();
+      if (bossIntro > 0 && boss) { const k = clamp(Math.min(bossIntro / 0.5, (2.6 - bossIntro) / 0.3), 0, 1); c.fillStyle = `rgba(10,4,20,${0.55 * k})`; c.fillRect(0, 0, W, H); AR.glow(c, Math.round(boss.x - camX), Math.round(boss.y) - 30, 60, '#fff0d0', 0.35 * k); }
       booms.forEach(drawBoom);
       parts.forEach((q) => {
         const a = clamp(q.life / q.max, 0, 1);
@@ -841,6 +939,7 @@
       c.restore();
       AR.drawFront(c, st, sc, camX);
       if (energy < 25 && !bossOn) { c.save(); c.globalAlpha = 0.12 + Math.sin(t * 8) * 0.08; c.fillStyle = '#ff2040'; c.fillRect(0, 0, W, H); c.restore(); }
+      if (sandT > 0) { c.save(); c.globalAlpha = Math.min(1, sandT) * 0.22; c.fillStyle = '#e8c890'; c.fillRect(0, 0, W, H); c.globalAlpha = Math.min(1, sandT) * 0.6; c.fillStyle = '#fff0c0'; for (let i = 0; i < 40; i++) c.fillRect((i * 53 - t * 260 * (1 + (i % 3) * 0.3)) % W + W, (i * 37) % H, 3, 1); c.restore(); }
       if (boss && boss.ph && boss.state !== 'dead') { c.save(); c.globalAlpha = 0.08 + Math.sin(t * 4) * 0.04; c.fillStyle = '#ff2040'; c.fillRect(0, 0, W, H); c.restore(); }
     }
 
