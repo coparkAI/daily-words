@@ -432,9 +432,12 @@
       const m = { id: ++mid, type, hp, max: hp, d: d || 0, x: -20, y: 0, slowT: 0, slowF: 0, stunT: 0, burnT: 0, burnD: 0, flash: 0, seed: Math.random(), fx: 1, abil: 3, shield: 0, hidden: 0, stompT: 0 };
       const p = AR.posAt(L, m.d); m.x = p.x; m.y = p.y; mons.push(m);
       if (D.boss) {
-        boss = m; bgm.play('tdboss'); SND.roar(); camKick(6, m.x, m.y);
+        boss = m; bgm.play('tdboss'); SND.roar(); camKick(8, m.x, m.y);
+        // 요구사항 16.3 B1: 등장 — 화면이 어두워지고 땅에서 솟아오르며(1.8초 멈춤) 이름 카드
+        m.introT = 1.8; m.atkI = 0; m.abil = 2.2; bossIntro = 1.8;
+        burst(m.x, m.y, 4, 18, [map.road[1], '#ffffff', map.road[0]], 80, 170, 3, 'pebble', 1.4);
         $('#tdBossName').textContent = `BOSS · ${AR.BOSS_NAME[type]}`; $('#tdBoss').classList.add('show');
-        banner(`⚠ BOSS ⚠<small>${AR.BOSS_NAME[type]}</small>`, 'boss', 1800);
+        banner(`⚠ BOSS ⚠<b class="td-bossname">${AR.BOSS_NAME[type]}</b><small>${B_SUB[type] || ''}</small>`, 'boss', 2200);
       }
       return m;
     }
@@ -462,29 +465,112 @@
       if (m.type === 'kingslime') for (let k = 0; k < 4; k++) spawn('slime', Math.max(0, m.d - k * 10), { hp: 160 });
       if (D.boss) { boss = null; $('#tdBoss').classList.remove('show'); camKick(8, m.x, m.y); boom(m.x, m.y - 10, 50, '#ffffff'); banner(`🎉 ${AR.BOSS_NAME[m.type]} 물리침!`, 'good', 1600); bgm.play(map.song); }
     }
-    // 보스 스턴 (요구사항 16.2 U7): 보스 모두 8초마다 쿵! → 둘레 탑 2.5초 멈춤, 범위는 뒤쪽 맵일수록 넓음
+    // 보스 스턴 (요구사항 16.2 U7): 둘레 탑 2.5초 멈춤, 범위는 뒤쪽 맵일수록 넓음
     const STUN_R = [70, 76, 82, 88, 94][mi];
-    function bossStun(m) {
+    function bossStun(m, r) {
       m.stompT = 0.4; camKick(5, m.x, m.y); SND.boom();
-      shots.push({ k: 'pulse', x: m.x, y: m.y, r: STUN_R, t: 0, life: 0.6, col: '#ffe35a' }); shots.push({ k: 'pulse', x: m.x, y: m.y, r: STUN_R * 0.6, t: 0, life: 0.45, col: '#ffffff' });
+      shots.push({ k: 'pulse', x: m.x, y: m.y, r, t: 0, life: 0.6, col: '#ffe35a' }); shots.push({ k: 'pulse', x: m.x, y: m.y, r: r * 0.6, t: 0, life: 0.45, col: '#ffffff' });
       burst(m.x, m.y, 2, 10, ['#e8d8b0', '#ffffff', '#b8a888'], 90, 120, 2.5, 'pebble', 1.2);
-      let n = 0; towers.forEach((tw) => { if (Math.hypot(tw.x - m.x, tw.y - m.y) < STUN_R) { tw.stun = 2.5; n++; } });
+      let n = 0; towers.forEach((tw) => { if (Math.hypot(tw.x - m.x, tw.y - m.y) < r) { tw.stun = 2.5; n++; } });
       banner(n ? `💫 쿵! 탑 ${n}개가 기절했어요` : '💫 쿵!', 'bad', 1100);
     }
-    function bossAbility(m, dt) {
-      if (!m.hidden) { m.stunCd = (m.stunCd == null ? 4 : m.stunCd) - dt; if (m.stunCd <= 0) { m.stunCd = 6; bossStun(m); } }   // 2026-12-12 사용자 "스턴 더 자주": 8초 → 6초
-      m.abil -= dt; if (m.stompT > 0) m.stompT -= dt; if (m.shield > 0) m.shield -= dt; if (m.hidden > 0) { m.hidden -= dt; if (m.hidden <= 0) m.hidden = 0; }
-      if (m.abil > 0) return;
-      switch (m.type) {
-        case 'scorpion': m.hidden = 2; m.abil = 6; banner('🦂 땅속으로 숨었어요!', 'bad', 1000); break;
-        case 'giant': m.abil = 7; m.stompT = 0.4; camKick(5, m.x, m.y); SND.boom(); burst(m.x, m.y, 2, 10, ['#a8d8ff', '#ffffff', '#7aa8d8'], 90, 120, 2.5, 'pebble', 1.2); shots.push({ k: 'pulse', x: m.x, y: m.y, r: 95, t: 0, life: 0.6, col: '#8ae0ff' });
-          towers.forEach((tw) => { if (Math.hypot(tw.x - m.x, tw.y - m.y) < 95) tw.frozen = 2.5; }); banner('🧊 쿵! 주변 탑이 얼었어요', 'bad', 1100); break;
-        case 'dragon': m.abil = 6; for (let k = 0; k < 3; k++) spawn('imp', Math.max(0, m.d - 10 - k * 12)); banner('🔥 불꼬마 소환!', 'bad', 900); break;
-        case 'demon': m.abil = 9; m.shield = 2; spawn('knight', Math.max(0, m.d - 12)); spawn('knight', Math.max(0, m.d - 26));
-          if (m.hp < m.max / 2 && towers.length) { const tw = towers[Math.floor(Math.random() * towers.length)]; tw.sealed = 2.5; banner('🔮 마왕이 탑을 봉인했어요!', 'bad', 1100); } else banner('🛡 마왕의 보호막!', 'bad', 1000);
+    // ----- 보스 공격 (2026-12-19 요구사항 16.3 B1~B8) -----
+    // 보스마다 쿵(기절) + 자기 공격 3가지를 차례로, 4초마다(화나면 3초). 맞기 전에 바닥에 빨간 경고(warn)가 뜨고 시간이 지나면 터짐.
+    // 체력 절반에서 화난 2단계: 더 크고 붉게, 빨라지고 공격이 더 많아짐. '탑 부수기'는 탑을 한 단계 내림(1단계 탑은 부서짐)
+    const B_ATK = { kingslime: ['stun', 'goo', 'split'], scorpion: ['stun', 'hide', 'sting', 'sand'], giant: ['stun', 'freeze', 'rock', 'blizzard'], dragon: ['stun', 'imps', 'breath', 'meteors'], demon: ['stun', 'guard', 'seal', 'dark'] };
+    const B_SUB = { kingslime: '초원의 왕', scorpion: '모래 속의 독침', giant: '눈보라의 주인', dragon: '용암 하늘의 지배자', demon: '어둠의 성주' };
+    let blizT = 0; let bossIntro = 0; const laterQ = [];
+    const warn = (o) => shots.push(Object.assign({ k: 'warn', t: 0 }, o));
+    const afterT = (sec, fn) => shots.push({ k: 'later', t: 0, life: sec, fn });
+    const nearT = (m, r) => towers.filter((tw) => Math.hypot(tw.x - m.x, tw.y - m.y) < r).sort((p, q) => Math.hypot(p.x - m.x, p.y - m.y) - Math.hypot(q.x - m.x, q.y - m.y));
+    const lvlOf = (tw) => tw.lvl + (tw.br ? 1 : 0);
+    const shuffled = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = a[i]; a[i] = a[j]; a[j] = x; } return a; };
+    function levelDown(tw) {
+      if (towers.indexOf(tw) < 0) return null;
+      if (menu && menu.tw === tw) closeMenu();
+      SND.crack(); camKick(3, tw.x, tw.y); burst(tw.x, tw.y, 14, 10, ['#9a92b0', '#dcd6e8', '#6a5a4a'], 60, 150, 3, 'brick', 1.4);
+      if (tw.br) { tw.spent = Math.max(0, tw.spent - brCost(tw.type)); tw.br = null; tw.s = stats(tw.type, 3, null); }
+      else if (tw.lvl > 1) { tw.lvl--; tw.spent = Math.max(0, tw.spent - upCost(tw.type, tw.lvl)); tw.s = stats(tw.type, tw.lvl, null); }
+      else { towers.splice(towers.indexOf(tw), 1); dust(tw.x, tw.y, '#c8c0b0'); pops.push({ x: tw.x, y: tw.y - 20, txt: '부서짐!', life: 1 }); return 'gone'; }
+      if (!RM) tw.sqV = (tw.sqV || 0) - 7; pops.push({ x: tw.x, y: tw.y - 26, txt: '⬇ 한 단계', life: 1 }); return 'down';
+    }
+    const hitMsg = (res) => { const g = res.filter((r) => r === 'gone').length; const d = res.filter((r) => r === 'down').length; if (g || d) banner(g ? `💥 탑 ${g}개가 부서졌어요!` : `💥 탑 ${d}개가 한 단계 약해졌어요`, 'bad', 1200); };
+    function bossAttack(m) {
+      const list = B_ATK[m.type]; const name = list[m.atkI % list.length]; m.atkI++;
+      const R = !!m.rage; const wt = R ? 0.85 : 1.15; m.castT = 0.5;
+      switch (name) {
+        case 'stun': { const r = STUN_R * (R ? 1.15 : 1); warn({ x: m.x, y: m.y, r, life: wt, follow: m, col: '#ffcf3a' }); afterT(wt, () => { if (!m.dead) bossStun(m, r); }); break; }
+        case 'goo': {
+          const ts = nearT(m, 180).slice(0, R ? 3 : 2); if (!ts.length) { m.abil = 0.6; return; }
+          ts.forEach((tw) => { warn({ x: tw.x, y: tw.y, r: 18, life: wt, col: '#5ad84a' }); shots.push({ k: 'bproj', kind: 'goo', sx: m.x, sy: m.y - 24, tx: tw.x, ty: tw.y - 10, t: 0, life: wt, arc: 70 });
+            afterT(wt, () => { if (towers.indexOf(tw) < 0) return; tw.goo = R ? 6 : 4.5; burst(tw.x, tw.y, 12, 8, ['#4ab83a', '#b8ff9a', '#2a8a2a'], 40, 100, 2.5, 'chunk', 1); SND.hitS(0.6); }); });
+          banner('🟢 끈적이 덩어리! 맞은 탑이 느려져요', 'bad', 1000); break;
+        }
+        case 'split': { m.stompT = 0.4; for (let k = 0; k < (R ? 5 : 3); k++) spawn('slime', Math.max(0, m.d - 8 - k * 9), { hp: 110 }); burst(m.x, m.y, 8, 12, ['#4ad86a', '#b8ffc0', '#2a9a4a'], 60, 140, 3, 'chunk', 1.2); SND.boom(); banner('🟢 작은 슬라임으로 분열!', 'bad', 1000); break; }
+        case 'hide': m.hidden = R ? 2.6 : 2; burst(m.x, m.y, 2, 12, ['#e8c890', '#c8a060'], 60, 110, 2.5, 'pebble', 1); banner('🦂 땅속으로 숨었어요!', 'bad', 1000); break;
+        case 'sting': {
+          const ts = nearT(m, 200).slice(0, R ? 2 : 1); if (!ts.length) { m.abil = 0.6; return; }
+          ts.forEach((tw) => { warn({ x: tw.x, y: tw.y, r: 16, life: wt, col: '#c06aff' }); shots.push({ k: 'bproj', kind: 'sting', sx: m.x, sy: m.y - 22, tx: tw.x, ty: tw.y - 14, t: 0, life: wt, arc: 10 });
+            afterT(wt, () => { if (towers.indexOf(tw) < 0) return; tw.stun = R ? 4 : 3; tw.poison = tw.stun; burst(tw.x, tw.y, 16, 6, ['#c06aff', '#ffffff'], 40, 80, 2, 'chunk', 0.8); SND.hitS(0.8); }); });
+          banner('🦂 독침! 맞은 탑이 기절해요', 'bad', 1000); break;
+        }
+        case 'sand': shots.push({ k: 'cloud', kind: 'sand', x: m.x, y: m.y, r: R ? 115 : 92, t: 0, life: R ? 6 : 5, follow: m }); banner('🌪 모래 폭풍! 안에 있는 탑은 사거리가 줄어요', 'bad', 1200); break;
+        case 'freeze': { const r = 95 * (R ? 1.15 : 1); warn({ x: m.x, y: m.y, r, life: wt, follow: m, col: '#6ad0ff' });
+          afterT(wt, () => { if (m.dead) return; m.stompT = 0.4; camKick(5, m.x, m.y); SND.boom(); burst(m.x, m.y, 2, 10, ['#a8d8ff', '#ffffff', '#7aa8d8'], 90, 120, 2.5, 'pebble', 1.2); shots.push({ k: 'pulse', x: m.x, y: m.y, r, t: 0, life: 0.6, col: '#8ae0ff' });
+            towers.forEach((tw) => { if (Math.hypot(tw.x - m.x, tw.y - m.y) < r) tw.frozen = 2.5; }); banner('🧊 쿵! 주변 탑이 얼었어요', 'bad', 1100); }); break; }
+        case 'rock': {
+          const ts = nearT(m, 230).sort((p, q) => lvlOf(q) - lvlOf(p)).slice(0, R ? 2 : 1); if (!ts.length) { m.abil = 0.6; return; }
+          const d = wt + 0.35; const res = [];
+          ts.forEach((tw, i) => { warn({ x: tw.x, y: tw.y, r: 20, life: d, col: '#ff3a3a' }); afterT(0.25 + i * 0.15, () => shots.push({ k: 'bproj', kind: 'rock', sx: m.x, sy: m.y - 40, tx: tw.x, ty: tw.y - 6, t: 0, life: d - 0.25 - i * 0.15, arc: 110 }));
+            afterT(d, () => { boom(tw.x, tw.y - 4, 26, '#bfe8ff'); res.push(levelDown(tw)); if (res.length === ts.length) hitMsg(res); }); });
+          banner('🪨 얼음 바위! 맞은 탑이 약해져요 — 빨간 표시를 보세요', 'bad', 1300); break;
+        }
+        case 'blizzard': blizT = R ? 6 : 5; SND.ice(); banner('❄ 눈보라! 괴물들이 빨라져요', 'bad', 1200); break;
+        case 'imps': for (let k = 0; k < (R ? 5 : 3); k++) spawn('imp', Math.max(0, m.d - 10 - k * 12)); banner('🔥 불꼬마 소환!', 'bad', 900); break;
+        case 'breath': {
+          const ts = nearT(m, 170); if (!ts.length) { m.abil = 0.6; return; }
+          const ang = Math.atan2(ts[0].y - m.y, ts[0].x - m.x); const cone = { ang, spread: R ? 0.62 : 0.5, len: R ? 175 : 150 }; const ox = m.x; const oy = m.y - 6;
+          warn({ x: ox, y: oy, cone, life: wt, col: '#ff5a2a' });
+          afterT(wt, () => { shots.push({ k: 'flame', x: ox, y: oy, cone, t: 0, life: 0.7 }); SND.boom(); camKick(4, ox, oy); let n = 0;
+            towers.forEach((tw) => { const dx = tw.x - ox; const dy = tw.y - oy; const dd = Math.hypot(dx, dy); const da = Math.atan2(Math.sin(Math.atan2(dy, dx) - ang), Math.cos(Math.atan2(dy, dx) - ang)); if (dd < cone.len && Math.abs(da) < cone.spread) { tw.burn = R ? 4 : 3; n++; } });
+            banner(n ? `🔥 불길! 탑 ${n}개가 불타요` : '🔥 불길!', 'bad', 1000); });
           break;
-        default: m.abil = 99;
+        }
+        case 'meteors': {
+          const ts = shuffled(nearT(m, 320)).slice(0, R ? 5 : 3); if (!ts.length) { m.abil = 0.6; return; }
+          const res = [];
+          ts.forEach((tw, i) => { const d = wt + 0.4 + i * 0.18; const x = tw.x; const y = tw.y; warn({ x, y, r: 22, life: d, col: '#ff3a3a' });
+            afterT(d - 0.45, () => shots.push({ k: 'bfall', x, y, t: 0, life: 0.45 }));
+            afterT(d, () => { boom(x, y - 4, 30, '#ff7a2a'); camKick(4, x, y); const hitT = towers.filter((o) => Math.hypot(o.x - x, o.y - y) < 22); hitT.forEach((o) => res.push(levelDown(o))); if (i === ts.length - 1) hitMsg(res); }); });
+          banner('☄ 운석 비! 빨간 표시 자리의 탑이 약해져요', 'bad', 1300); break;
+        }
+        case 'guard': m.shield = 2; spawn('knight', Math.max(0, m.d - 12)); spawn('knight', Math.max(0, m.d - 26)); if (R) spawn('knight', Math.max(0, m.d - 40)); banner('🛡 마왕의 보호막 + 기사 소환!', 'bad', 1000); break;
+        case 'seal': {
+          const ts = shuffled(towers).slice(0, R ? 2 : 1); if (!ts.length) { m.abil = 0.6; return; }
+          ts.forEach((tw) => { warn({ x: tw.x, y: tw.y, r: 16, life: 0.7, col: '#b06aff' }); afterT(0.7, () => { if (towers.indexOf(tw) >= 0) tw.sealed = 3; }); });
+          banner('🔮 마왕이 탑을 봉인해요!', 'bad', 1000); break;
+        }
+        case 'dark': {
+          const ts = shuffled(towers).sort((p, q) => lvlOf(q) - lvlOf(p)).slice(0, R ? 2 : 1); if (!ts.length) { m.abil = 0.6; return; }
+          const d = wt + 0.35; const res = [];
+          ts.forEach((tw) => { const x = tw.x; const y = tw.y; warn({ x, y, r: 20, life: d, col: '#b06aff' }); afterT(d, () => { shots.push({ k: 'beam', x, y, t: 0, life: 0.4 }); SND.bolt(); camKick(4, x, y); res.push(levelDown(tw)); if (res.length === ts.length) hitMsg(res); }); });
+          banner('⚡ 어둠 번개! 빨간 표시의 탑이 약해져요', 'bad', 1300); break;
+        }
+        default: break;
       }
+    }
+    function enrage(m) {
+      m.rage = true; m.introT = 1; m.abil = 1.4; m.flash = 0.25; camKick(7, m.x, m.y); SND.roar();
+      boom(m.x, m.y - 14, 44, '#ff4a2a'); flash(m.x, m.y - 14, 60, '#ffd0a0', 0.3);
+      banner(`😡 ${AR.BOSS_NAME[m.type]} 화났다!<small>더 빠르고 더 세게!</small>`, 'boss', 1600);
+    }
+    function bossAbility(m, dt) {
+      if (m.stompT > 0) m.stompT -= dt; if (m.shield > 0) m.shield -= dt; if (m.castT > 0) m.castT -= dt;
+      if (m.hidden > 0) { m.hidden -= dt; if (m.hidden <= 0) m.hidden = 0; }
+      if (m.introT > 0) { m.introT -= dt; return; }
+      if (!m.rage && m.hp < m.max / 2) { enrage(m); return; }
+      m.abil -= dt; if (m.abil > 0 || m.hidden) return;
+      m.abil = m.rage ? 3 : 4; bossAttack(m);
     }
 
     // ----- 웨이브 -----
@@ -499,7 +585,7 @@
     }
 
     // ----- 탑 공격 -----
-    function inRange(tw, m, r) { return Math.hypot(m.x - tw.x, m.y - tw.y) <= r; }
+    function inRange(tw, m, r) { return Math.hypot(m.x - tw.x, m.y - tw.y) <= r * (tw.sand > 0 ? 0.6 : 1); }   // 16.3: 모래 폭풍 안 탑은 사거리 60%
     function canHit(tw, m) { const D = AR.MON[m.type]; return !m.dead && !m.hidden && (!D.fly || tw.s.air) && m.d > 4; }
     function pickTarget(tw) {
       let best = null;
@@ -548,6 +634,7 @@
     function update(dt) {
       t += dt; sndBudget = Math.max(0, sndBudget - dt * 30);
       if (castleHit > 0) castleHit -= dt; if (shake > 0) shake = Math.max(0, shake - dt * 12); if (freezeAll > 0) freezeAll -= dt;
+      if (bossIntro > 0) bossIntro -= dt; if (blizT > 0) blizT -= dt;
       if (state === 'prep') { prepT -= dt; if (prepT <= 0) startWave(); }
       else if (state === 'run') {
         if (queue.length) { spawnT -= dt; if (spawnT <= 0) { const q = queue.shift(); spawn(q.type, 0); spawnT = (q.gapAfter || 0) + (queue.length ? queue[0].gap : 0); } }
@@ -560,8 +647,8 @@
         if (m.burnT > 0) { m.burnT -= dt; hit(m, m.burnD * dt, true); if (m.dead) return; }
         if (D.boss) bossAbility(m, dt);
         if (m.type === 'healer') { m.healT = (m.healT || 1) - dt; if (m.healT <= 0) { m.healT = 1; m.healPulse = 1; mons.forEach((o) => { if (o !== m && !o.dead && !AR.MON[o.type].boss && Math.hypot(o.x - m.x, o.y - m.y) < 50) o.hp = Math.min(o.max, o.hp + o.max * 0.08); }); } }
-        const stop = m.stunT > 0 || freezeAll > 0;
-        const sp = D.spd * (1 - m.slowF) * (m.hidden ? 1.6 : 1);
+        const stop = m.stunT > 0 || freezeAll > 0 || m.introT > 0;
+        const sp = D.spd * (1 - m.slowF) * (m.hidden ? 1.6 : 1) * (m.rage ? 1.25 : 1) * (blizT > 0 && !D.boss ? 1.4 : 1);
         if (!stop) m.d += sp * dt;
         const ox = m.x; const oy = m.y;
         const p = AR.posAt(L, m.d); if (p.dx) m.fx = p.dx; m.x = p.x; m.y = p.y; m.fxs = m.fxs == null ? (m.fx || 1) : m.fxs + ((m.fx || 1) - m.fxs) * Math.min(1, dt * 9); /* 요구사항 28 P5: 방향을 부드럽게 */
@@ -578,8 +665,9 @@
       towers.forEach((tw) => {
         if (tw.drop > 0) { tw.dropV += 900 * dt; tw.drop -= tw.dropV * dt; if (tw.drop <= 0) { tw.drop = 0; tw.sqV += 7; dust(tw.x, tw.y, '#c8c0b0'); SND.thud(); camKick(1.2, tw.x, tw.y - 40); } }
         if (tw.sqV || tw.sq) spring(tw, 'sq', 'sqV', 240, 11, dt);
+        if (tw.sand > 0) tw.sand -= dt; if (tw.goo > 0) tw.goo -= dt; if (tw.poison > 0) tw.poison -= dt; if (tw.burn > 0) { tw.burn -= dt; return; }
         if (tw.kick > 0) tw.kick -= dt; if (tw.frozen > 0) { tw.frozen -= dt; return; } if (tw.sealed > 0) { tw.sealed -= dt; return; } if (tw.stun > 0) { tw.stun -= dt; return; }
-        tw.cd -= dt; if (tw.cd <= 0) { if (fire(tw)) tw.cd = tw.s.rate; else tw.cd = 0.1; }
+        tw.cd -= dt * (tw.goo > 0 ? 0.5 : 1); if (tw.cd <= 0) { if (fire(tw)) tw.cd = tw.s.rate; else tw.cd = 0.1; }
         if (tw.type !== 'ice' && tw.type !== 'bolt') { const tg = pickTarget(tw); if (tg) { const want = Math.atan2(tg.y - (tw.y - 18), tg.x - tw.x); tw.ang += Math.atan2(Math.sin(want - tw.ang), Math.cos(want - tw.ang)) * Math.min(1, dt * 12); } }
       });
       // 탄
@@ -611,9 +699,13 @@
               boom(sh.x, sh.y, 46, '#ff7a2a'); camKick(7, sh.x, sh.y); return false;
             }
             return true;
+          case 'warn': if (sh.follow && !sh.follow.dead) { sh.x = sh.follow.x; sh.y = sh.follow.y; } return sh.t < sh.life;
+          case 'later': if (sh.t >= sh.life) { laterQ.push(sh.fn); return false; } return true;   // 걸러 내는 중에 탄을 더하면 사라지므로 끝난 뒤 실행
+          case 'cloud': if (sh.follow && !sh.follow.dead) { sh.x = sh.follow.x; sh.y = sh.follow.y; } towers.forEach((tw) => { if (Math.hypot(tw.x - sh.x, tw.y - sh.y) < sh.r) tw.sand = 0.2; }); return sh.t < sh.life;
           default: return sh.t < (sh.life || 0.5);
         }
       });
+      if (laterQ.length) laterQ.splice(0).forEach((fn) => fn());
       parts = parts.filter((q) => { q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 60 * dt; return q.life > 0; });
       pops = pops.filter((q) => { q.life -= dt; q.y -= 20 * dt; return q.life > 0; });
       stepDeb(dt);
@@ -652,13 +744,15 @@
       if (menu) { const p = menu.tw || menu.pad; const r = menu.tw ? menu.tw.s.range : 78; c.fillStyle = 'rgba(255,255,255,.12)'; c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.2; c.setLineDash([4, 4]); c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill(); c.stroke(); c.setLineDash([]); }
       if (state === 'prep' || menu) L.pads.forEach((p) => { if (!towers.some((tw) => tw.pad === p)) { c.strokeStyle = `rgba(255,240,140,${0.35 + Math.sin(t * 4) * 0.25})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(p.x, p.y - 1, 12, 9, 0, 0, Math.PI * 2); c.stroke(); } });
       drawGround(); drawDebShadows();
+      shots.forEach((sh) => { if (sh.k === 'warn' || sh.k === 'cloud') AR.drawShot(c, sh, t); });
+      if (bossIntro > 0 && boss) { const k = clamp(Math.min(bossIntro / 0.4, (1.8 - bossIntro) / 0.3), 0, 1); c.fillStyle = `rgba(12,4,24,${0.5 * k})`; c.fillRect(0, 0, BW, BH); AR.glow(c, boss.x, boss.y - 20, 80, '#fff0d0', 0.45 * k); }
       // 아래에서 위 순서로 (겹침)
       const draws = [];
       towers.forEach((tw) => draws.push({ y: tw.y, f: () => drawTw(tw) }));
       mons.forEach((m) => draws.push({ y: m.y + (AR.MON[m.type].fly ? 20 : 0), f: () => drawMon(m) }));
       draws.sort((a, b) => a.y - b.y).forEach((d) => d.f());
       AR.drawCastle(c, L, t, castleHit, lives);
-      shots.forEach((sh) => AR.drawShot(c, sh, t));
+      shots.forEach((sh) => { if (sh.k !== 'warn' && sh.k !== 'cloud') AR.drawShot(c, sh, t); });
       drawDeb(); drawFlashes();
       parts.forEach((q) => { const a = clamp(q.life / q.max, 0, 1); if (q.glow) AR.glow(c, q.x, q.y, q.r * 3, q.col, a); else { c.globalAlpha = a; AR.circle(c, q.x, q.y, q.r, q.col); c.globalAlpha = 1; } });
       pops.forEach((q) => {
@@ -666,6 +760,7 @@
         if (q.coin) AR.drawCoin(c, q.x - 8, q.y - 3, a);
         c.font = `900 ${q.crit ? 12 : 9}px "Fredoka", "Jua", sans-serif`; c.textAlign = 'center'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(20,12,28,.85)'; c.strokeText(q.txt, q.x + (q.coin ? 3 : 0), q.y); c.fillStyle = q.crit ? '#ff7ae0' : '#ffe35a'; c.fillText(q.txt, q.x + (q.coin ? 3 : 0), q.y); c.globalAlpha = 1;
       });
+      if (blizT > 0) { const k = clamp(Math.min(blizT, 1), 0, 1); c.fillStyle = `rgba(200,235,255,${0.12 * k})`; c.fillRect(0, 0, BW, BH); c.fillStyle = `rgba(255,255,255,${0.8 * k})`; for (let i = 0; i < (low ? 24 : 60); i++) { const fx = (i * 73.3 + t * (70 + (i % 5) * 12)) % BW; const fy = (i * 131.7 + t * (90 + (i % 7) * 10)) % BH; c.fillRect(fx, fy, 1.6, 1.6); } }
       if (freezeAll > 0) { c.fillStyle = `rgba(180,230,255,${0.18 + Math.sin(t * 6) * 0.04})`; c.fillRect(0, 0, BW, BH); }
       if (lives <= 5 && !over) { c.fillStyle = `rgba(255,40,60,${0.08 + Math.sin(t * 5) * 0.05})`; c.fillRect(0, 0, BW, BH); }
     }

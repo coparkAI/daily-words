@@ -245,6 +245,11 @@
     if (tw.frozen > 0) { c.save(); c.globalAlpha = 0.75; rrect(c, x - 12, y - 30, 24, 34, 4, '#bfefff'); c.restore(); c.strokeStyle = '#ffffff'; c.lineWidth = 1; c.strokeRect(x - 12, y - 30, 24, 34); }
     if (tw.sealed > 0) { glow(c, x, y - 12, 20, '#b06aff', 0.6); c.strokeStyle = '#d0a0ff'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y - 12, 14, t * 3, t * 3 + 4.5); c.stroke(); }
     if (tw.stun > 0) { c.save(); c.globalAlpha = 0.25; ellipse(c, x, y - 10, 13, 16, '#ffe35a'); c.restore(); stunStars(c, x, y - 32, t); }
+    // 요구사항 16.3: 보스 공격을 맞은 탑 — 끈적이(초록 방울), 독(보라 빛), 불탐(불꽃), 모래 폭풍(모래 안개)
+    if (tw.goo > 0) { c.save(); c.globalAlpha = 0.6; ellipse(c, x, y - 2, 14, 6, '#4ab83a'); for (let k = -1; k <= 1; k++) ellipse(c, x + k * 6, y - 18 + ((t * 1.5 + k * 0.33) % 1) * 14, 1.8, 3, '#8aff7a'); c.restore(); }
+    if (tw.poison > 0) glow(c, x, y - 14, 18, '#c06aff', 0.45);
+    if (tw.burn > 0) { glow(c, x, y - 18, 20, '#ff6a2a', 0.55); for (let k = 0; k < 4; k++) { const h = 6 + Math.sin(t * 14 + k * 2) * 3; ellipse(c, x + (k - 1.5) * 5, y - 24 - h * 0.5, 2.6, h, k % 2 ? '#ffd23a' : '#ff7a2a'); } }
+    if (tw.sand > 0) { c.save(); c.globalAlpha = 0.35; ellipse(c, x, y - 12, 15, 18, '#d8b878'); c.restore(); }
     pips(c, x, y, lvl, br);
   }
 
@@ -277,11 +282,13 @@
     const D = MON[m.type]; const x = m.x; const face = m.fx || 1; const ph = t * 8 + m.seed * 6;
     const fly = D.fly; const by = fly ? m.y - 12 + Math.sin(ph * 0.7) * 2 : m.y; const tint = map.tint;
     if (m.hidden) { ellipse(c, x, m.y + 2, D.r * 1.1, D.r * 0.45, '#8a6a40'); for (let k = 0; k < 3; k++) circle(c, x + (Math.random() - 0.5) * D.r, m.y + (Math.random() - 0.5) * 4, 1.5, '#c8a070'); return; }
-    shadow(c, x, m.y + D.r * 0.7, D.r * (fly ? 0.7 : 1), D.r * 0.35);
+    const bs = D.boss ? bossScale(m, t) : 1;   // 요구사항 16.3 B3: 보스는 1.2배(화나면 1.35배), 등장 때 땅에서 솟아오름
+    shadow(c, x, m.y + D.r * 0.7, D.r * (fly ? 0.7 : 1) * bs, D.r * 0.35 * bs);
+    if (D.boss) bossAura(c, m, x, by, D.r * bs, t);
     const hit = m.flash > 0;
     // 몸 그리기 (요구사항 16.2 U4): ol = 윤곽 그리기(한 번 더 크게 어둡게 그려 테두리를 만듦)
     const body = (ol) => {
-      const C = ol ? () => 'rgba(30,20,45,.75)' : (col) => (hit ? '#ffffff' : col);
+      const C = ol ? () => 'rgba(30,20,45,.75)' : (col) => (hit ? '#ffffff' : m.rage ? rageCol(col) : col);
       const gl = ol ? () => {} : glow; const ey = ol ? () => {} : eyes;
       switch (m.type) {
         case 'slime': case 'mini': case 'splitter': case 'kingslime': {
@@ -385,15 +392,40 @@
         default: circle(c, 0, -6, 7, '#f0f');
       }
     };
-    c.save(); c.translate(x, by); c.scale(face, 1);
+    c.save(); c.translate(x, by); c.scale(face * bs, bs);
     c.save(); const oc = D.r * 0.6; c.translate(0, -oc); c.scale(1.13, 1.1); c.translate(0, oc); body(true); c.restore();
     body(false);
     c.restore();
+    if (D.boss) { const ey = BOSS_EYE[m.type]; if (ey) glow(c, x + ey[0] * face * bs, by + ey[1] * bs, 9 * bs, m.rage ? '#ff3a1a' : ey[2], 0.55 + Math.sin(t * 6) * 0.2); }
     if (m.slowT > 0) { c.save(); c.globalAlpha = 0.35; circle(c, x, by - D.r * 0.6, D.r * 1.05, '#8ae0ff'); c.restore(); }
     if (m.stunT > 0) { c.save(); c.globalAlpha = 0.7; rrect(c, x - D.r - 2, by - D.r * 1.9, D.r * 2 + 4, D.r * 2.2, 3, '#cff4ff'); c.restore(); }
     if (m.burnT > 0) for (let k = 0; k < 2; k++) { const fx = x + (Math.random() - 0.5) * D.r; ellipse(c, fx, by - D.r - Math.random() * 4, 1.6, 3, '#ffa03a'); }
     if (m.healPulse > 0) { c.strokeStyle = `rgba(122,255,154,${m.healPulse})`; c.lineWidth = 1.5; c.beginPath(); c.arc(x, m.y - 6, 50 * (1 - m.healPulse) + 6, 0, TAU); c.stroke(); }
-    hpBar(c, m, x, by - D.r * (D.boss ? 2.6 : 2) - 4, D.boss ? 40 : 18);
+    hpBar(c, m, x, by - D.r * (D.boss ? 2.6 * bs : 2) - 4, D.boss ? 52 : 18);
+  }
+  // ---------- 보스 꾸밈 (요구사항 16.3) ----------
+  const BOSS_AURA = { kingslime: '#7aff8a', scorpion: '#ffb04a', giant: '#8ae0ff', dragon: '#ff6a2a', demon: '#c06aff' };
+  const BOSS_EYE = { kingslime: [3.3, -13, '#ffffff'], scorpion: [13, -10, '#ffe35a'], giant: [3, -35, '#bff4ff'], dragon: [18, -16, '#ffe35a'], demon: [0, -34, '#ff6a8a'] };
+  const smooth01 = (u) => u * u * (3 - 2 * u);
+  function bossScale(m, t) {
+    let s = 1.2 * (m.rage ? 1.12 : 1);   // 1.3 은 위쪽 길에서 화면 밖으로 잘림
+    if (m.introT > 0 && !m.rage) s *= 0.35 + 0.65 * smooth01(Math.min(1, 1 - (m.introT - 0.3) / 1.5));
+    if (m.castT > 0) s *= 1 + 0.05 * Math.sin(t * 40);
+    return s;
+  }
+  function bossAura(c, m, x, by, r, t) {
+    const col = m.rage ? '#ff4a2a' : BOSS_AURA[m.type] || '#ffffff';
+    glow(c, x, by - r * 0.7, r * 2.1, col, 0.3 + Math.sin(t * 3) * 0.08);
+    if (m.castT > 0) glow(c, x, by - r * 0.7, r * 2.6, '#ffffff', 0.25);
+    if (m.rage) for (let k = 0; k < 6; k++) { const u = (t * 1.4 + k / 6) % 1; const fx = x + Math.sin(k * 2.3 + t * 2) * r * 0.9; const fy = by - u * r * 2.2; c.save(); c.globalAlpha = (1 - u) * 0.8; ellipse(c, fx, fy, 2.6 * (1 - u) + 1, 5 * (1 - u) + 1.5, k % 2 ? '#ffd23a' : '#ff6a2a'); c.restore(); }
+  }
+  const rageMemo = {};
+  function rageCol(col) {
+    if (typeof col !== 'string' || col[0] !== '#' || col.length !== 7) return col;
+    if (rageMemo[col]) return rageMemo[col];
+    const n = parseInt(col.slice(1), 16); const mix = (v, w) => Math.round(v * 0.62 + w * 0.38);
+    const r = mix(n >> 16 & 255, 255); const g = mix(n >> 8 & 255, 50); const b = mix(n & 255, 30);
+    rageMemo[col] = '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); return rageMemo[col];
   }
   function drawCrystalM(c, x, y) { c.fillStyle = '#e8fbff'; c.beginPath(); c.moveTo(x - 2.5, y + 4); c.lineTo(x, y - 6); c.lineTo(x + 2.5, y + 4); c.fill(); }
 
@@ -410,6 +442,28 @@
       case 'bolt': { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - s.t / s.life; for (let pass = 0; pass < 2; pass++) { c.strokeStyle = pass ? '#ffffff' : '#7ae0ff'; c.lineWidth = pass ? 1 : 3; c.beginPath(); s.pts.forEach((p, i) => { if (!i) { c.moveTo(p[0], p[1]); return; } const q = s.pts[i - 1]; const n = 4; for (let k = 1; k <= n; k++) { const fx = q[0] + (p[0] - q[0]) * k / n + (k < n ? (Math.random() - 0.5) * 8 : 0); const fy = q[1] + (p[1] - q[1]) * k / n + (k < n ? (Math.random() - 0.5) * 8 : 0); c.lineTo(fx, fy); } }); c.stroke(); } c.restore(); break; }
       case 'pulse': { const f = s.t / s.life; c.save(); c.globalAlpha = (1 - f) * 0.7; c.strokeStyle = s.col; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, s.r * f, 0, TAU); c.stroke(); c.restore(); break; }
       case 'meteor': { const f = s.t / s.fall; const mx = s.x + (1 - f) * 90; const my = s.y - (1 - f) * 220; c.save(); c.globalCompositeOperation = 'lighter'; for (let k = 0; k < 6; k++) glow(c, mx + k * 9, my - k * 22, 14 - k * 2, '#ff8a2a', 0.5); c.restore(); circle(c, mx, my, 9, '#5a2a1a'); circle(c, mx - 2, my - 2, 5, '#ffb03a'); c.strokeStyle = 'rgba(255,80,40,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 34, 0, TAU); c.stroke(); break; }
+      // ----- 요구사항 16.3 보스 공격 -----
+      case 'warn': {
+        const f = Math.min(1, s.t / s.life); const col = s.col || '#ff3a3a'; const a = 0.16 + 0.1 * Math.sin(t * 18);
+        c.save(); c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 1.6;
+        if (s.cone) { const q = s.cone; const arc = (rr) => { c.beginPath(); c.moveTo(s.x, s.y); c.arc(s.x, s.y, rr, q.ang - q.spread, q.ang + q.spread); c.closePath(); };
+          c.globalAlpha = a + 0.06; arc(q.len); c.fill(); c.globalAlpha = 0.9; c.stroke(); c.globalAlpha = 0.35; arc(q.len * f); c.fill(); }
+        else { c.globalAlpha = a; c.beginPath(); c.ellipse(s.x, s.y, s.r, s.r * 0.62, 0, 0, TAU); c.fill(); c.globalAlpha = 0.9; c.setLineDash([5, 4]); c.lineDashOffset = -t * 20; c.stroke(); c.setLineDash([]);
+          c.globalAlpha = 0.4; c.beginPath(); c.ellipse(s.x, s.y, s.r * f, s.r * 0.62 * f, 0, 0, TAU); c.fill();
+          if (s.r < 30) { c.globalAlpha = 0.95; c.font = '900 11px sans-serif'; c.textAlign = 'center'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(20,10,20,.8)'; c.strokeText('!', s.x, s.y - 26 - Math.abs(Math.sin(t * 10)) * 3); c.fillStyle = col; c.fillText('!', s.x, s.y - 26 - Math.abs(Math.sin(t * 10)) * 3); } }
+        c.restore(); break;
+      }
+      case 'cloud': { const k = Math.max(0, Math.min(1, s.t / 0.6, (s.life - s.t) / 0.6)); c.save(); c.globalAlpha = 0.26 * k; for (let i = 0; i < 10; i++) { const an = i / 10 * TAU + t * 1.6 * (i % 2 ? 1 : -1); const rr = s.r * (0.3 + 0.6 * ((i * 37) % 10) / 10); circle(c, s.x + Math.cos(an) * rr, s.y + Math.sin(an) * rr * 0.6, s.r * 0.34, i % 2 ? '#e8c890' : '#c8a060'); } c.restore(); break; }
+      case 'bproj': {
+        const f = Math.min(1, s.t / s.life); const px = s.sx + (s.tx - s.sx) * f; const py = s.sy + (s.ty - s.sy) * f - Math.sin(f * Math.PI) * (s.arc || 0);
+        if (s.kind === 'goo') { shadow(c, px, s.sy + (s.ty - s.sy) * f + 10, 4, 2); circle(c, px, py, 5.5, '#3a9a2a'); circle(c, px, py, 4.5, '#5ad84a'); circle(c, px - 1.5, py - 1.5, 1.8, '#d0ffc0'); }
+        else if (s.kind === 'sting') { const an = Math.atan2(s.ty - s.sy, s.tx - s.sx); c.save(); c.translate(px, py); c.rotate(an); glow(c, 0, 0, 10, '#c06aff', 0.7); c.fillStyle = '#2a102a'; c.beginPath(); c.moveTo(9, 0); c.lineTo(-6, -2.6); c.lineTo(-6, 2.6); c.fill(); c.restore(); }
+        else if (s.kind === 'rock') { shadow(c, px, s.sy + (s.ty - s.sy) * f + 6, 3 + 5 * f, 1.5 + 2.5 * f); c.save(); c.translate(px, py); c.rotate(t * 6); circle(c, 0, 0, 8, '#6a98c8'); circle(c, -1, -1, 6.5, '#a8d4f8'); circle(c, -2.5, -2.5, 2.5, '#e8f8ff'); c.restore(); }
+        break;
+      }
+      case 'bfall': { const f = Math.min(1, s.t / s.life); const mx = s.x + (1 - f) * 70; const my = s.y - (1 - f) * 210; c.save(); c.globalCompositeOperation = 'lighter'; for (let k = 0; k < 5; k++) glow(c, mx + k * 7, my - k * 20, 13 - k * 2, '#ff8a2a', 0.5); c.restore(); circle(c, mx, my, 8, '#5a2a1a'); circle(c, mx - 2, my - 2, 4, '#ff9a3a'); break; }
+      case 'flame': { const f = s.t / s.life; const q = s.cone; c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 1; i <= 7; i++) { const u = i / 7; const rr = q.len * u * (0.6 + f * 0.5); glow(c, s.x + Math.cos(q.ang) * rr, s.y + Math.sin(q.ang) * rr, 8 + q.len * u * Math.sin(q.spread) * 0.9, i % 2 ? '#ff6a2a' : '#ffd23a', (1 - f) * 0.75); } c.restore(); break; }
+      case 'beam': { const f = s.t / s.life; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 - f; for (let pass = 0; pass < 2; pass++) { c.strokeStyle = pass ? '#ffffff' : '#b06aff'; c.lineWidth = pass ? 1.4 : 5; c.beginPath(); c.moveTo(s.x + 18, s.y - 230); for (let k = 1; k <= 7; k++) c.lineTo(s.x + (k === 7 ? 0 : Math.sin(k * 7.3 + s.x) * 12), s.y - 230 + k * 32.8); c.stroke(); } glow(c, s.x, s.y - 4, 34, '#c080ff', 0.9); c.restore(); break; }
       default: break;
     }
   }

@@ -509,6 +509,7 @@ body.game-full #app { padding-bottom: 0; }
 .td-banner.show { animation: qbanner 1.6s ease-out forwards; }
 .td-banner.stage { color: #ffe35a; font-size: 32px; }
 .td-banner.boss { color: #ff4a6a; font-size: 36px; }
+.td-banner b.td-bossname { display: block; margin-top: 2px; font-family: 'Jua', sans-serif; font-size: 30px; color: #fff3d0; letter-spacing: 1px; text-shadow: 0 0 12px rgba(255,90,60,.9), 0 3px 0 rgba(60,10,20,.8); }   /* 요구사항 16.3 B1: 보스 이름 카드 */
 .td-banner.good { color: #7dffb0; font-size: 22px; }
 .td-banner.bad { color: #ffb0b8; font-size: 20px; }
 .td-go { position: absolute; left: 50%; bottom: 10px; -webkit-transform: translateX(-50%); transform: translateX(-50%); z-index: 4; padding: 8px 16px; border-radius: 14px; border: 2px solid #140c1c; background: linear-gradient(#ffe35a, #ff9a3c); color: #1a1450; font-size: 16px; font-weight: 900; box-shadow: 0 4px 0 #140c1c; cursor: pointer; animation: tdgo 1s ease-in-out infinite alternate; }
