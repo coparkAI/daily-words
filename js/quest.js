@@ -210,7 +210,7 @@
             <canvas id="qCv" width="${W}" height="${H}"></canvas>
             <div class="q-hud">
               <div class="q-hearts" id="qHearts"></div>
-              <div class="q-energy"><span>ENERGY</span><b><i id="qEnergy"></i></b></div>
+              <div class="q-energy q-fruit" id="qFruit"></div>
               <div class="q-score" id="qScore">0</div>
             </div>
             <div class="q-power" id="qPower"></div>
@@ -250,7 +250,7 @@
     // ----- 상태 -----
     const p = { x: 40, y: GROUND0, vy: 0, onGround: true, air: 1, coyote: 0, holding: false, holdT: 0, inv: 0, hurt: 0, anim: 0, throwT: 0, win: false,
       board: 0, shield: false, power: null, powerT: 0, accent: player ? '#2e86de' : '#e53b44', accent2: player ? '#7fc4ff' : '#ff8a8a', pushing: false };
-    let hearts = 3; let energy = 100; let score = run.score; let lostHeart = false;
+    let hearts = 3; let fruits = run.fruits || 0; /* 2026-12-20: 스테이지당 과일이 6개쯤이라 다음 스테이지로 이어서 모음 */ let score = run.score; let lostHeart = false;
     let chestOk = 0; let chestSeen = 0; const missed = run.missed;
     let camX = 0; let t = 0; let timeScale = 1; let freeze = 0; let shake = 0; let paused = false; let over = false;
     let checkpoint = { x: 40 };
@@ -296,10 +296,10 @@
     let hudKey = '';
     function hud() {
       const pw = p.power ? `${p.power}:${Math.ceil(p.powerT)}` : '';
-      const k = `${hearts}|${Math.round(energy)}|${score}|${pw}|${p.shield}|${Math.ceil(p.board)}|${boss ? boss.hp : ''}`;
+      const k = `${hearts}|${fruits}|${score}|${pw}|${p.shield}|${Math.ceil(p.board)}|${boss ? boss.hp : ''}`;
       if (k === hudKey) return; hudKey = k;
       $('#qHearts').innerHTML = [0, 1, 2].map((i) => `<i class="${i < hearts ? 'on' : ''}"></i>`).join('');
-      const e = $('#qEnergy'); e.style.width = `${clamp(energy, 0, 100)}%`; e.className = energy < 25 ? 'low' : '';
+      $('#qFruit').textContent = `🍎 ${fruits}/10`;
       $('#qScore').textContent = score.toLocaleString();
       const POW = { triple: '🔱 3갈래', fire: '🔥 불꽃' }; const tags = [];
       if (p.power) tags.push(`<span>${POW[p.power]} ${Math.ceil(p.powerT)}</span>`);
@@ -371,18 +371,22 @@
       if (p.inv > 0 || over || cleared || invinc) return;
       if (p.shield) { p.shield = false; p.inv = 1; SND.shield(); glowBurst(p.x, p.y - 12, 18, ['#6ff7ff', '#ffffff'], 90, 0.4); return; }
       if (p.board > 0) { p.board = 0; p.inv = 1.2; SND.hit(); burst(p.x, p.y, 10, ['#e53b44', '#222'], 90, 0.5); banner('🛹 보드가 부서졌어요!', 'bad', 1000); return; }
-      // 2026-11-28 사용자 요청: 적·보스 공격에 맞으면 에너지가 줄고, 에너지가 바닥나면 ❤️ 하나를 잃는다
+      // 2026-12-20 사용자 요청: 에너지 없앰 — 부딪히거나 맞으면 ❤️ 하나를 잃는다
       p.inv = 1.4; p.hurt = 0.35; p.vy = -150; combo = 0;
       SND.hurt(); doShake(4); freeze = 0.08; flash('rgba(255,40,60,.45)');
-      const dmg = bossOn ? 40 : 35;   // 2026-12-14 사용자 요청(더 어렵게): 25/30 → 35/40
-      energy -= dmg; popup(p.x, p.y - 26, `-${dmg}`, '#ff6a7a');
-      if (energy <= 0) loseHeart('💔 에너지가 바닥났어요!');
+      loseHeart('💔 아야!');
     }
     function loseHeart(msg) {
-      hearts--; lostHeart = true; energy = 60; p.inv = Math.max(p.inv, 1.6);
+      hearts--; lostHeart = true; p.inv = Math.max(p.inv, 1.6); popup(p.x, p.y - 26, '-1', '#ff6a7a');
       flash('rgba(255,40,60,.6)'); doShake(6);
       if (hearts <= 0) { gameOver(); return; }
-      banner(`${msg}<small>❤️ 하나를 잃고 에너지 다시 채움</small>`, 'bad', 1500);
+      banner(`${msg}<small>❤️ 하나를 잃었어요 · 남은 하트 ${hearts}</small>`, 'bad', 1300);
+    }
+    function gotFruit() {   // 2026-12-20 사용자 요청: 과일 10개 = ❤️ 1개
+      fruits++; if (fruits < 10) return;
+      fruits = 0;
+      if (hearts < 3) { hearts++; SND.power(); glowBurst(p.x, p.y - 12, 18, ['#ff4a5a', '#ffffff'], 80, 0.5); banner('🍎 과일 10개!<small>❤️ 하나 다시 생겼어요</small>', '', 1200); }
+      else { addScore(200, p.x, p.y - 20, '#ffe35a'); banner('🍎 과일 10개!<small>하트가 가득 → 보너스 +200</small>', '', 1200); }
     }
     function fallPit() {
       if (invinc) { p.x += 60; p.y = (groundTop(p.x) || GROUND0) - 30; p.vy = 0; return; }
@@ -443,13 +447,13 @@
       if (kind === 'fire') { p.power = 'fire'; p.powerT = 20; return '🔥 불꽃 부메랑!'; }
       if (kind === 'shield') { p.shield = true; SND.shield(); return '🛡 방어막!'; }
       if (kind === 'board') { p.board = 25; return '🛹 스케이트보드!'; }
-      energy = Math.min(100, energy + 70); hearts = Math.min(3, hearts + 1); return '🍗 잔치! 에너지 +70 + ❤️';   // 2026-12-14: 가득 → +70, 과일 +20 → +12
+      hearts = Math.min(3, hearts + 1); return '🍗 잔치! ❤️ +1';   // 2026-12-20: 에너지 없앰
     }
 
     // ----- 보스 -----
     function startBoss() {
       bossOn = true; camLock = lv.L - 40;
-      const hp = Math.round((D.boss + si * 0.75) * 2.5);   // 2026-11-28: 보스가 약하다는 의견 → 약 2.5배 (보통 28대 → 우주 44대)
+      const hp = Math.round((D.boss + si * 0.75) * 2.5 * 1.25);   // 2026-12-20 사용자 요청(보스가 약함): 체력 ×1.25 + 공격 간격 ÷1.2 ≈ 1.5배   // 2026-11-28: 보스가 약하다는 의견 → 약 2.5배 (보통 28대 → 우주 44대)
       boss = { kind: st.boss, x: camLock + 245, y: BD.fly ? GROUND0 : GROUND0 + 60, hp, max: hp, t: 0, cd: 3.2, move: 0, flash: 0, state: 'intro', vy: 0, act: 0, dead: 0, enter: 2.2, ph: 0, tt: 0, rage: 0 };
       // 요구사항 15.7 (2026-12-19): 필살기 — 1단계에 하나, 화나면 둘. 원래 공격 하나(둘)와 바꿔 끼워 공격 수는 그대로(난이도 비슷하게)
       const sg = SIG[st.boss] || []; const m0 = BD.moves[0].slice(); const m1 = BD.moves[1].slice();
@@ -552,7 +556,7 @@
         if (b.y >= GROUND0) { b.y = GROUND0; b.state = 'fight'; doShake(5); SND.boom(); burst(b.x, b.y, 18, ['#c9bda8', '#8a7a64'], 120, 0.6); bossShot('wave'); }
         return;
       }
-      b.cd -= dt * (b.ph ? 1.25 : 1);
+      b.cd -= dt * (b.ph ? 1.25 : 1) * 1.2;
       if (b.cd <= 0) {
         const list = b.moves[b.ph ? 1 : 0]; const mv = list[b.move % list.length]; b.move++;
         if (SIGNAME[mv]) { b.cd = D.gap * (b.ph ? 0.85 : 1) + 0.6; b.act = 0.5; sigMove(mv); return; }
@@ -592,7 +596,7 @@
         <p class="qc-score">남은 하트 보너스 +${bonus.toLocaleString()} · 점수 <b>${score.toLocaleString()}</b></p>
         <div class="q-row">${last2 ? '<button class="q-pbtn" id="qNext">🏆 결과 보기</button>' : `<button class="q-pbtn" id="qNext">다음: ${esc(AR.STAGES[si + 1].name)} ▶</button>`}<button class="q-pbtn ghost" id="qToMap">🗺️ 스테이지 고르기</button></div></div>`;
       o.classList.add('show');
-      $('#qNext').onclick = () => (last2 ? finish(true) : play(player, si + 1, { score, missed }));
+      $('#qNext').onclick = () => (last2 ? finish(true) : play(player, si + 1, { score, missed, fruits }));
       $('#qToMap').onclick = () => { saveBestQuest(); setup(A, player); };
     }
     function saveBestQuest() { if (qt) return; const k = `${S.level}-quest-p${player}`; if (!(S.best[k] >= score)) { S.best[k] = score; save(); } }
@@ -757,8 +761,6 @@
       if (p.inv > 0) p.inv -= dt; if (p.hurt > 0) p.hurt -= dt; if (p.throwT > 0) p.throwT -= dt;
       if (p.power) { p.powerT -= dt; if (p.powerT <= 0) { p.power = null; banner('파워업이 끝났어요', '', 900); } }
       if (p.board > 0) { p.board -= dt; if (p.board <= 0) { p.board = 0; banner('🛹 보드 시간 끝', '', 900); } }
-      if (!bossOn && !cleared) energy -= D.drain * dt;
-      if (energy <= 0 && !over && !invinc) loseHeart('🍎 배고파요! 과일을 먹어요');
       let spd = D.speed * (p.board > 0 ? 1.35 : 1);
       if (bossOn) { const stand = camLock + 70; spd = p.x < stand ? 80 : 0; }
       if (p.hurt > 0) spd *= 0.4;
@@ -838,7 +840,7 @@
         if (!e.alive) return;
         if (e.x < camX - 60 || e.x > camX + W + 80) return;
         if (e.t === 'coin') { if (Math.abs(e.x - p.x) < 8 && Math.abs(e.y - pc) < 13) { e.alive = false; addScore(10); SND.coin(); glowBurst(e.x, e.y, 5, ['#ffe35a', '#fff'], 40, 0.3); } return; }
-        if (e.t === 'fruit') { if (Math.abs(e.x - p.x) < 9 && Math.abs(e.y - pc) < 14) { e.alive = false; energy = Math.min(100, energy + 12); addScore(20, e.x, e.y - 6, '#7dffb0'); SND.fruit(); burst(e.x, e.y, 8, ['#ff4a5a', '#ffe35a', '#7dffb0'], 60, 0.4); } return; }
+        if (e.t === 'fruit') { if (Math.abs(e.x - p.x) < 9 && Math.abs(e.y - pc) < 14) { e.alive = false; gotFruit(); addScore(20, e.x, e.y - 6, '#7dffb0'); SND.fruit(); burst(e.x, e.y, 8, ['#ff4a5a', '#ffe35a', '#7dffb0'], 60, 0.4); } return; }
         if (e.t === 'chest') { if (!e.open && Math.abs(e.x - p.x) < 11 && p.y > e.y - 14) openChest(e); return; }
         if (e.t === 'flag') { if (!e.up && p.x > e.x) { e.up = true; checkpoint = { x: e.x + 4 }; SND.flag(); glowBurst(e.x + 6, e.y - 30, 16, [p.accent2, '#fff', '#ffe35a'], 70, 0.6); banner('🚩 체크포인트!', 'good', 1000); } return; }
         if (e.t !== 'enemy') return;
@@ -938,7 +940,7 @@
       camX = cx0;
       c.restore();
       AR.drawFront(c, st, sc, camX);
-      if (energy < 25 && !bossOn) { c.save(); c.globalAlpha = 0.12 + Math.sin(t * 8) * 0.08; c.fillStyle = '#ff2040'; c.fillRect(0, 0, W, H); c.restore(); }
+      if (hearts === 1 && !bossOn && !over) { c.save(); c.globalAlpha = 0.12 + Math.sin(t * 8) * 0.08; c.fillStyle = '#ff2040'; c.fillRect(0, 0, W, H); c.restore(); }
       if (sandT > 0) { c.save(); c.globalAlpha = Math.min(1, sandT) * 0.22; c.fillStyle = '#e8c890'; c.fillRect(0, 0, W, H); c.globalAlpha = Math.min(1, sandT) * 0.6; c.fillStyle = '#fff0c0'; for (let i = 0; i < 40; i++) c.fillRect((i * 53 - t * 260 * (1 + (i % 3) * 0.3)) % W + W, (i * 37) % H, 3, 1); c.restore(); }
       if (boss && boss.ph && boss.state !== 'dead') { c.save(); c.globalAlpha = 0.08 + Math.sin(t * 4) * 0.04; c.fillStyle = '#ff2040'; c.fillRect(0, 0, W, H); c.restore(); }
     }
