@@ -34,8 +34,6 @@
     ox: { icon: '⭕', name: '스피드 O/X', desc: '단어와 뜻이 맞는지 빠르게', unit: '개' },
     battle: { icon: '⚔️', name: '쌍둥이 대결', desc: '마주 앉아 먼저 맞히기', unit: '' },
   };
-  // 2026-12-20 사용자 요청: 메뉴에는 철자 블록·단어 타워 디펜스만 보임 (나머지는 숨김 — 코드·주소는 그대로, 여기에 넣으면 다시 보임)
-  const SHOWN = ['blocks', 'td'];
   // ⓘ 버튼으로 보는 조작 방법
   const HELP = {
     blocks: ['뜻을 보고 소리를 들은 뒤, 알파벳 블록을 단어 순서대로 눌러요.', 'PC는 키보드로 글자를 쳐도 돼요. 스페이스 = 다시 듣기', '💡 힌트는 다음 글자 블록을 반짝여 줘요.', '힌트를 쓰거나 "모르겠어요"를 누른 단어는 놓친 단어로 남아요.'],
@@ -184,7 +182,7 @@
         <p class="pool-count ${enough ? '' : 'warn'}">${enough ? `→ <b>${p.length}단어</b>로 게임해요 (${esc(rangeLabel())})` : `단어가 ${p.length}개뿐이에요. 범위를 넓혀 주세요 (4개 이상)`}</p>
       </section>
       <section class="game-cards">
-        ${Object.entries(GAMES).filter(([g]) => SHOWN.indexOf(g) >= 0).map(([g, info]) => `
+        ${Object.entries(GAMES).map(([g, info]) => `
           <button class="game-card" data-game="${g}" ${enough ? '' : 'disabled'}>
             <span class="gc-icon" aria-hidden="true">${info.icon}</span>
             <span class="gc-name">${info.name}</span>
